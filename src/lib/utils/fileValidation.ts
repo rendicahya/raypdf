@@ -49,7 +49,7 @@ export function dedupeFiles(files: File[], existing: File[] = []): { unique: Fil
   return { unique, duplicates };
 }
 
-export const MAX_PDF_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+export const MAX_PDF_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
 export const MAX_SIGNATURE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 /** Formats a byte count as a short human-readable size, e.g. "12.3 MB". */

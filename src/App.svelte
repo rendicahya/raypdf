@@ -231,6 +231,10 @@
             maxSizeBytes={MAX_PDF_SIZE_BYTES}
             onFiles={onPdfFiles}
           />
+          <!-- What a drop elsewhere on the page skipped (the card shows its own). -->
+          {#if addPdfsError}
+            <p class="mt-3 text-center text-sm text-red-600 dark:text-red-400" role="alert">{addPdfsError}</p>
+          {/if}
           <div class="mt-3">
             <DriveButton variant="button" onFiles={addFiles} />
           </div>
