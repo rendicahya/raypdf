@@ -20,8 +20,11 @@
 </script>
 
 {#if $needRefresh}
+  <!-- At the top, above everything: the editor's bottom toolbar (z-[65]) sits
+       where a bottom-centred toast would, and the download toast is bottom right. -->
   <div
-    class="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border
+    role="status"
+    class="fixed left-1/2 top-4 z-[100] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl border
       border-neutral-200 bg-white px-4 py-3 text-sm shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
   >
     <span>A new version of RayPDF is available.</span>
