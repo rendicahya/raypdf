@@ -11,7 +11,8 @@
   } from '../stores/exportOptions';
   import { assertSomethingToExport, currentExportSettings, exportDocument } from '../stores/exportDocument';
   import {
-    downloadSignedPdf,
+    downloadExportedPdf,
+    isSigned,
     downloadPageOnlyPdf,
     exportPagesAsZip,
     downloadPagesZip,
@@ -62,7 +63,7 @@
     if (!doc) return;
     run('save', 'Export failed', async () => {
       assertSomethingToExport(doc);
-      downloadSignedPdf(await exportDocument(doc, { protection: currentSaveProtection() }), doc.file.name);
+      downloadExportedPdf(await exportDocument(doc, { protection: currentSaveProtection() }), doc.file.name, isSigned(doc));
       editorStore.markDocumentExported(doc.id);
     });
   }

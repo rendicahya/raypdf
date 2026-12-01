@@ -404,9 +404,15 @@ async function exportWithPdfjs(params: ExportParams, pdfjsDoc: PdfDocument): Pro
 // save() retry would throw on the same unsupported characters.
 const SAVE_OPTIONS = { updateFieldAppearances: false };
 
-export function signedFileName(originalFileName: string): string {
+/** "_signed" only when a signature was placed on it; any other edit is "_edited". */
+export function exportFileName(originalFileName: string, signed: boolean): string {
   const base = originalFileName.replace(/\.pdf$/i, '');
-  return `${base}_signed.pdf`;
+  return `${base}_${signed ? 'signed' : 'edited'}.pdf`;
+}
+
+/** Whether a save of this document carries a signature. */
+export function isSigned(doc: PdfDocumentState): boolean {
+  return doc.placedSignatures.length > 0;
 }
 
 export function pageOnlyFileName(originalFileName: string, pageNumber: number): string {
@@ -414,8 +420,8 @@ export function pageOnlyFileName(originalFileName: string, pageNumber: number): 
   return `${base}_page${pageNumber}.pdf`;
 }
 
-export function downloadSignedPdf(bytes: Uint8Array, originalFileName: string): void {
-  downloadBlob(new Blob([bytes as BlobPart], { type: 'application/pdf' }), signedFileName(originalFileName));
+export function downloadExportedPdf(bytes: Uint8Array, originalFileName: string, signed: boolean): void {
+  downloadBlob(new Blob([bytes as BlobPart], { type: 'application/pdf' }), exportFileName(originalFileName, signed));
 }
 
 export function compressedFileName(originalFileName: string): string {
@@ -455,7 +461,7 @@ export function downloadSelectedPagesPdf(bytes: Uint8Array, originalFileName: st
 }
 
 export function downloadZip(blob: Blob): void {
-  downloadBlob(blob, `raypdf_signed_pdfs.zip`);
+  downloadBlob(blob, `raypdf_documents.zip`);
 }
 
 export function pagesZipFileName(originalFileName: string): string {
@@ -578,7 +584,7 @@ export async function exportAllAsZip(
 
     const bytes = await exportSignedPdf(documentExportParams(doc, settings, { protection }));
 
-    let name = signedFileName(doc.file.name);
+    let name = exportFileName(doc.file.name, isSigned(doc));
     if (usedNames.has(name)) {
       const base = name.replace(/\.pdf$/i, '');
       let suffix = 2;
