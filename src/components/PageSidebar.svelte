@@ -20,6 +20,9 @@
   import { MENU_ICONS } from '../lib/utils/menuIcons';
   import { ocrStatus, recognizeText, isOcrRunning } from '../stores/ocr';
   import { openMarkdownExport } from '../stores/markdownExport';
+  import { isDocumentFile } from '../stores/addDocuments';
+  import { toPdfFiles } from '../lib/pdf/importFiles';
+  import { formatFileSize, MAX_PDF_SIZE_BYTES } from '../lib/utils/fileValidation';
 
   let pdfDoc: PdfDocument | null = $state(null);
   let error: string | null = $state(null);
@@ -414,9 +417,70 @@
     runPageEdit(() => editorStore.movePage(from, to), 'Failed to move the page');
   }
 
+  // PDF or Markdown files dragged in from outside: dropped between two
+  // thumbnails, their pages are inserted there (instead of opening as tabs,
+  // which App does for files dropped anywhere else). `fileDropBefore` is the
+  // slot, like `dropBefore`, taken from the nearest thumbnail's middle.
+  let fileDropBefore: number | null = $state(null);
+  let asideEl: HTMLElement | null = $state(null);
+
+  function isFileDrag(e: DragEvent): boolean {
+    return draggedPage === null && !!e.dataTransfer?.types.includes('Files');
+  }
+
+  function slotAt(clientY: number): number {
+    const items = asideEl?.querySelectorAll<HTMLElement>('[data-page-thumb]') ?? [];
+    for (const item of items) {
+      const rect = item.getBoundingClientRect();
+      if (clientY < rect.top + rect.height / 2) return Number(item.dataset.pageThumb);
+    }
+    return pageNumbers.length + 1;
+  }
+
+  function onFileDragOver(e: DragEvent) {
+    if (!isFileDrag(e) || !pdfDoc) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    fileDropBefore = slotAt(e.clientY);
+  }
+
+  function onFileDragLeave(e: DragEvent) {
+    if (!asideEl?.contains(e.relatedTarget as Node | null)) fileDropBefore = null;
+  }
+
+  async function onFileDrop(e: DragEvent) {
+    const before = fileDropBefore;
+    fileDropBefore = null;
+    if (!isFileDrag(e) || !pdfDoc || before === null) return;
+    // Taken here, so App doesn't also open the files as tabs.
+    e.preventDefault();
+    e.stopPropagation();
+
+    const dropped = Array.from(e.dataTransfer?.files ?? []);
+    const documents = dropped.filter(isDocumentFile);
+    const tooLarge = documents.filter((f) => f.size > MAX_PDF_SIZE_BYTES);
+    const sized = documents.filter((f) => f.size <= MAX_PDF_SIZE_BYTES);
+    const messages: string[] = [];
+    if (documents.length < dropped.length) messages.push('Only PDF or Markdown files can be inserted.');
+    if (tooLarge.length > 0) {
+      messages.push(`Skipped (over ${formatFileSize(MAX_PDF_SIZE_BYTES)}): ${tooLarge.map((f) => f.name).join(', ')}`);
+    }
+
+    await runPageEdit(async () => {
+      const { pdfs, messages: converted } = await toPdfFiles(sized);
+      messages.push(...converted);
+      if (pdfs.length > 0) {
+        clearSelection();
+        await editorStore.insertPdfs(pdfs, before - 1);
+      }
+    }, 'Failed to insert the PDF');
+    if (messages.length > 0 && !pageError) pageError = messages.join(' ');
+  }
+
   // Whether the drop indicator line should show above/below this page — hidden
   // when dropping would leave the page where it is.
   function showIndicator(slot: number): boolean {
+    if (fileDropBefore !== null) return fileDropBefore === slot;
     return draggedPage !== null && dropBefore === slot && slot !== draggedPage && slot !== draggedPage + 1;
   }
 
@@ -437,7 +501,11 @@
       p-3 dark:border-neutral-800 dark:bg-neutral-900"
     class:opacity-60={busy}
     aria-busy={busy}
+    bind:this={asideEl}
     onkeydown={onSidebarKeydown}
+    ondragover={onFileDragOver}
+    ondragleave={onFileDragLeave}
+    ondrop={onFileDrop}
   >
     {#if error}
       <p class="text-xs text-red-600">{error}</p>
@@ -537,6 +605,7 @@
         {@const isActive = pageNumber === activePageNumber}
         <div
           role="listitem"
+          data-page-thumb={pageNumber}
           draggable={!busy && pageNumbers.length > 1}
           class="group relative cursor-grab active:cursor-grabbing"
           class:opacity-40={draggedPage === pageNumber}

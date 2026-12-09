@@ -18,6 +18,7 @@ import {
 } from '@cantoo/pdf-lib';
 import { loadEditablePdf } from './password';
 import type { OcrPage } from './ocr';
+import { markEditableItems } from './editableItems';
 
 /**
  * Page-level edits — move, delete, duplicate, insert a blank page, rotate or
@@ -79,6 +80,43 @@ export function insertBlankPdfPage(file: File, after: number): Promise<File> {
     const { width, height } = neighbor.getCropBox();
     const blank = pdfDoc.insertPage(after, [width, height]);
     blank.setRotation(neighbor.getRotation());
+  });
+}
+
+/**
+ * Inserts every page of `sources`, in order, after page `after` (1-indexed;
+ * 0 for the very start). Their form fields join the file's form, and items
+ * kept editable by an earlier RayPDF save keep their records. Calls
+ * `onCounts` with the number of pages each source added.
+ */
+export function insertPdfFiles(
+  file: File,
+  sources: File[],
+  after: number,
+  onCounts: (counts: number[]) => void,
+): Promise<File> {
+  return editPdf(file, async (pdfDoc) => {
+    const counts: number[] = [];
+    let at = after;
+    for (const source of sources) {
+      let sourceDoc: PDFDocument;
+      try {
+        sourceDoc = await loadEditablePdf(await source.arrayBuffer(), { updateMetadata: false });
+      } catch {
+        throw new Error(`${source.name} couldn't be opened. If it needs a password, open it in a tab and unlock it first.`);
+      }
+      const pages = await pdfDoc.copyPages(sourceDoc, sourceDoc.getPageIndices());
+      pages.forEach((page, i) => pdfDoc.insertPage(at + i, page));
+      at += pages.length;
+      counts.push(pages.length);
+      try {
+        joinFormFields(pdfDoc, sourceDoc, pages);
+      } catch {
+        // The pages and their drawn fields are there; only filling them in may not work.
+      }
+    }
+    markEditableItems(pdfDoc);
+    onCounts(counts);
   });
 }
 

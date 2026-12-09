@@ -3,6 +3,7 @@ import { getCachedPdf } from '../lib/pdf/docCache';
 import { addStoredImage } from './images';
 import { getTotalRotation } from '../lib/pdf/loader';
 import type { OcrPage } from '../lib/pdf/ocr';
+import type { RestoredItem } from '../lib/pdf/editableItems';
 import type { PageNumberSettings } from '../lib/pdf/pageNumbers';
 import type { HeaderFooterSettings } from '../lib/pdf/headerFooter';
 import type { PageWatermarkSettings } from '../lib/pdf/pageWatermark';
@@ -93,6 +94,18 @@ interface PageEdit {
   copiesPage?: number;
   /** Old pages whose shape changes (rotation) — their items are re-derived to stay over the same content. */
   reshapesPages?: number[];
+  /** Adds items for new pages, after the old ones have moved, in the same undo step. */
+  addsItems?: (items: PageItems, renderScale: number) => void;
+}
+
+/** Adds items restored from an earlier save (lib/pdf/editableItems.ts) to `placed`, `pageOffset` pages further on. */
+function placeRestoredItems(placed: PageItems, restored: RestoredItem[], scale: number, pageOffset = 0) {
+  for (const r of restored) {
+    const base = { id: crypto.randomUUID(), page: r.page + pageOffset };
+    if (r.kind === 'text') placed.texts = [...placed.texts, { ...scaleItem('texts', r.item, scale), ...base }];
+    else if (r.kind === 'shape') placed.shapes = [...placed.shapes, { ...scaleItem('shapes', r.item, scale), ...base }];
+    else placed.images = [...placed.images, { ...scaleItem('images', r.item, scale), imageId: addStoredImage(r.image), ...base }];
+  }
 }
 
 function createEditorStore() {
@@ -160,14 +173,8 @@ function createEditorStore() {
         // Changed while this was reading the file: leave it alone.
         if (!current || current.file !== file || current.rotation !== 0) return state;
         applied = true;
-        const scale = state.renderScale;
         const placed = { ...current };
-        for (const r of restored.items) {
-          const base = { id: crypto.randomUUID(), page: r.page };
-          if (r.kind === 'text') placed.texts = [...placed.texts, { ...scaleItem('texts', r.item, scale), ...base }];
-          else if (r.kind === 'shape') placed.shapes = [...placed.shapes, { ...scaleItem('shapes', r.item, scale), ...base }];
-          else placed.images = [...placed.images, { ...scaleItem('images', r.item, scale), imageId: addStoredImage(r.image), ...base }];
-        }
+        placeRestoredItems(placed, restored.items, state.renderScale);
         const untouched =
           current.placedSignatures.length + current.texts.length + current.shapes.length + current.images.length === 0 &&
           current.redactions.length + current.comments.length + current.highlights.length === 0;
@@ -818,6 +825,7 @@ function createEditorStore() {
 
     const items = await mapPageItems(current, remap);
     regroupCopies(items);
+    edit.addsItems?.(items, renderScale);
 
     const latest = findLatest();
     if (!latest || latest.file !== doc.file) return;
@@ -889,6 +897,48 @@ function createEditorStore() {
       mapPage: (p) => (p > after ? p + 1 : p),
       mapCurrent: () => after + 1,
     });
+  }
+
+  /**
+   * Inserts every page of the given PDFs, in order, after page `after`
+   * (1-indexed; 0 for the start) of the active document, as one undo step,
+   * and shows the first inserted page. Items an earlier RayPDF save kept
+   * editable come back as items, as they do when a file is opened (unless
+   * the document is turned, where their records stay in the file instead).
+   */
+  async function insertPdfs(sources: File[], after: number) {
+    const doc = getActiveDocument(currentState());
+    if (!doc || sources.length === 0) return;
+
+    const restored: { file: File; items: RestoredItem[] }[] = [];
+    for (const source of sources) {
+      const lifted = doc.rotation === 0 ? await (await editableItems()).restoreEditableItems(source).catch(() => null) : null;
+      restored.push(lifted ?? { file: source, items: [] });
+    }
+
+    let counts: number[] = [];
+    const total = () => counts.reduce((a, b) => a + b, 0);
+    return editPages(
+      {
+        rewrite: async (file) =>
+          (await pageOps()).insertPdfFiles(
+            file,
+            restored.map((r) => r.file),
+            after,
+            (n) => (counts = n),
+          ),
+        mapPage: (p) => (p > after ? p + total() : p),
+        mapCurrent: () => after + 1,
+        addsItems: (items, scale) => {
+          let offset = after;
+          restored.forEach((part, i) => {
+            placeRestoredItems(items, part.items, scale, offset);
+            offset += counts[i] ?? 0;
+          });
+        },
+      },
+      doc.id,
+    );
   }
 
   /**
@@ -1063,6 +1113,7 @@ function createEditorStore() {
     deletePages,
     duplicatePage,
     insertBlankPage,
+    insertPdfs,
     rotatePage,
     rotatePages,
     cropPages,
