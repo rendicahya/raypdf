@@ -178,11 +178,18 @@
     });
   }
 
-  // Ctrl/Cmd+P prints the PDF with everything added, not the editor page.
+  // Ctrl/Cmd+P prints and Ctrl/Cmd+S saves the PDF with everything added, instead of the browser
+  // printing or saving the editor page.
   function onKeydown(e: KeyboardEvent) {
-    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'p') return;
-    e.preventDefault();
-    onPrint();
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (key === 'p') {
+      e.preventDefault();
+      onPrint();
+    } else if (key === 's') {
+      e.preventDefault();
+      if (!e.repeat) onExportOne();
+    }
   }
 
   function onExportAll() {
@@ -248,8 +255,8 @@
         hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
       disabled={busy.save}
       use:tooltip={$passwordProtect
-        ? 'Save this PDF with everything you added, protected with your password'
-        : 'Save this PDF with everything you added'}
+        ? 'Save this PDF with everything you added, protected with your password (Ctrl+S)'
+        : 'Save this PDF with everything you added (Ctrl+S)'}
       onclick={onExportOne}
     >
       {#if $passwordProtect}
