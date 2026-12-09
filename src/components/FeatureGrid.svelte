@@ -178,7 +178,7 @@
       kind: 'verify',
       title: 'Verify',
       description:
-        'Every PDF saved with RayPDF carries a small record in its metadata. Add a PDF here and choose Verify to see when it was saved and which watermark its signature used.',
+        'Every PDF saved with RayPDF carries a small record in its metadata. Pick a PDF with Verify it, below the upload area, to see when it was saved and which watermark its signature used.',
       points: [
         'Check several PDFs at once.',
         'This shows where a file came from. It does not prove the pages are unchanged since.',

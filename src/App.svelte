@@ -1,6 +1,5 @@
 <script lang="ts">
   import UploadCard from './components/UploadCard.svelte';
-  import DocumentThumbnail from './components/DocumentThumbnail.svelte';
   import ThemeToggle from './components/ThemeToggle.svelte';
   import UpdateToast from './components/UpdateToast.svelte';
   import DownloadToast from './components/DownloadToast.svelte';
@@ -9,11 +8,10 @@
   import { editorStore, activeDocument } from './stores/editor';
   import { theme } from './stores/theme';
   import { isFileAccepted, formatFileSize, dedupeFiles, MAX_PDF_SIZE_BYTES } from './lib/utils/fileValidation';
-  import { clearCachedPdf, isLockedPdf } from './lib/pdf/docCache';
+  import { clearCachedPdf } from './lib/pdf/docCache';
   import { DOCUMENT_ACCEPT, toPdfFiles } from './lib/pdf/importFiles';
   import { addDocumentFiles, isDocumentFile } from './stores/addDocuments';
   import DriveButton from './components/DriveButton.svelte';
-  import UnlockPdf from './components/UnlockPdf.svelte';
 
   // Loaded only when needed, so the front page doesn't download the editor
   // (or the verifier) and the libraries they pull in.
@@ -27,14 +25,11 @@
   const editor = $derived($editorStore);
   const active = $derived($activeDocument);
 
-  // Step 2 asks what to do with the added PDFs rather than jumping straight
-  // into the editor, so the user can review the batch (remove one, add more)
-  // and pick between the editor ('sign') and verifying (checked in place).
-  let choice: 'sign' | 'verify' | null = $state(null);
-
-  $effect(() => {
-    if (editor.documents.length === 0) choice = null;
-  });
+  // Files added on the front page open straight in the editor (several can be
+  // picked or dropped at once, each becoming a tab). The front page's Verify
+  // link adds them to be checked in place instead. Set by whoever adds the
+  // files, not reset when the documents go, since they load asynchronously.
+  let mode: 'edit' | 'verify' = $state('edit');
 
   // Clear the drag overlay when PDFs are added (including via drop on UploadCard).
   $effect(() => {
@@ -43,25 +38,32 @@
     isPageDragging = false;
   });
 
-  const readyForEditor = $derived(editor.documents.length > 0 && choice === 'sign');
+  const readyForEditor = $derived(editor.documents.length > 0 && mode === 'edit');
 
-  // Start fetching the editor as soon as PDFs are added, while the user is
-  // still choosing between the editor and Verify.
+  // Start fetching the editor as soon as PDFs are added (Verify can switch to it).
   $effect(() => {
     if (editor.documents.length > 0) loadEditor();
   });
 
   async function onPdfFiles(files: File[]) {
+    mode = 'edit';
     const { pdfs, messages } = await toPdfFiles(files);
     addPdfsError = messages.length > 0 ? messages.join(' ') : null;
     const { unique } = dedupeFiles(pdfs);
     if (unique.length > 0) editorStore.loadPdfs(unique);
   }
 
-  async function onAddMorePdfs(e: Event) {
+  function onDriveFiles(files: File[]) {
+    mode = 'edit';
+    return addFiles(files);
+  }
+
+  async function onVerifyFiles(e: Event) {
     const input = e.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
     input.value = '';
+    if (files.length === 0) return;
+    mode = 'verify';
     await addFiles(files);
   }
 
@@ -87,11 +89,6 @@
     if (unique.length === 0) return;
     if (editor.documents.length === 0) editorStore.loadPdfs(unique);
     else editorStore.addPdfs(unique);
-  }
-
-  function removeDocument(id: string) {
-    clearCachedPdf(id);
-    editorStore.removeDocument(id);
   }
 
   function removeAllDocuments() {
@@ -155,6 +152,8 @@
       addPdfsError = 'Please drop PDF or Markdown files.';
       return;
     }
+    // A drop on the front page opens the editor; one on Verify's results adds to them.
+    if (editor.documents.length === 0) mode = 'edit';
     await addFiles(typeOk);
   }
 
@@ -236,8 +235,15 @@
             <p class="mt-3 text-center text-sm text-red-600 dark:text-red-400" role="alert">{addPdfsError}</p>
           {/if}
           <div class="mt-3">
-            <DriveButton variant="button" onFiles={addFiles} />
+            <DriveButton variant="button" onFiles={onDriveFiles} />
           </div>
+          <p class="mt-4 text-center text-sm text-neutral-500 dark:text-neutral-400">
+            Got a PDF saved with RayPDF?
+            <label class="cursor-pointer font-medium text-blue-600 hover:underline dark:text-blue-400">
+              Verify it
+              <input type="file" accept="application/pdf,.pdf" multiple class="hidden" onchange={onVerifyFiles} />
+            </label>
+          </p>
         </div>
         <div class="mt-4 w-full">
           <FeatureGrid />
@@ -245,118 +251,30 @@
         <div class="w-full max-w-3xl">
           <Faq />
         </div>
-      {:else if choice === 'verify'}
+      {:else}
         <!-- Verify: every added PDF is checked in place, no editor needed. -->
         <div class="flex w-full max-w-md flex-col gap-4">
           {#await loadVerify() then { default: VerifyResults }}
             <VerifyResults documents={editor.documents} />
           {/await}
+          {#if addPdfsError}
+            <p class="text-center text-sm text-red-600 dark:text-red-400" role="alert">{addPdfsError}</p>
+          {/if}
           <div class="flex items-center justify-between text-sm font-medium">
             <button
               type="button"
               class="text-neutral-500 hover:text-neutral-700 hover:underline dark:text-neutral-400
                 dark:hover:text-neutral-200"
-              onclick={() => (choice = null)}
+              onclick={removeAllDocuments}
             >
               ← Back
             </button>
             <button
               type="button"
               class="text-blue-600 hover:underline dark:text-blue-400"
-              onclick={() => (choice = 'sign')}
+              onclick={() => (mode = 'edit')}
             >
               Open in editor instead →
-            </button>
-          </div>
-        </div>
-      {:else}
-        <!-- Step 2: PDFs are in. Review the batch, then choose to sign
-             (the editor, where signing, redacting, etc. are all optional)
-             or to verify. -->
-        <div class="flex w-full max-w-md flex-col gap-6">
-          <div class="flex max-h-[60vh] w-full flex-col gap-2 rounded-2xl border border-neutral-200 bg-neutral-50
-            p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-            <div class="flex items-center justify-between">
-              <span class="text-sm font-medium">
-                {editor.documents.length} PDF{editor.documents.length > 1 ? 's' : ''} added
-              </span>
-              <div class="flex items-center gap-3 text-xs font-medium">
-                <label class="cursor-pointer text-blue-600 hover:underline dark:text-blue-400">
-                  + Add more
-                  <input type="file" accept={DOCUMENT_ACCEPT} multiple class="hidden" onchange={onAddMorePdfs} />
-                </label>
-                <DriveButton variant="link" onFiles={addFiles} onError={(m) => (addPdfsError = m)} />
-                <button
-                  type="button"
-                  class="text-neutral-400 hover:text-red-500 hover:underline"
-                  onclick={removeAllDocuments}
-                >
-                  Remove all
-                </button>
-              </div>
-            </div>
-            {#if addPdfsError}
-              <p class="text-xs text-red-600 dark:text-red-400">{addPdfsError}</p>
-            {/if}
-            <ul class="flex-1 space-y-1 overflow-y-auto text-sm">
-              {#each editor.documents as doc (doc.id)}
-                <li class="flex items-center gap-2 rounded-lg bg-white px-2 py-1.5
-                  dark:bg-neutral-800">
-                  <DocumentThumbnail id={doc.id} file={doc.file} />
-                  <div class="flex min-w-0 flex-1 flex-col gap-1">
-                    <span class="truncate">{doc.file.name}</span>
-                    {#await isLockedPdf(doc.id, doc.file) then locked}
-                      {#if locked}
-                        <UnlockPdf id={doc.id} file={doc.file} compact />
-                      {/if}
-                    {/await}
-                  </div>
-                  <span class="shrink-0 text-xs text-neutral-400">
-                    {doc.pageCount} page{doc.pageCount > 1 ? 's' : ''}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Remove {doc.file.name}"
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-lg leading-none
-                      text-neutral-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/50"
-                    onclick={() => removeDocument(doc.id)}
-                  >
-                    ×
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              class="flex flex-col items-center gap-1 rounded-2xl bg-blue-600 px-4 py-4 text-white shadow-sm
-                shadow-blue-600/20 transition-colors hover:bg-blue-700"
-              onclick={() => (choice = 'sign')}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-6 w-6">
-                <path stroke-linecap="round" stroke-linejoin="round"
-                  d="M4 20l4-1 10-10a2.121 2.121 0 0 0-3-3L5 16l-1 4z" />
-                <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l3 3" />
-              </svg>
-              <span class="font-semibold">Open in editor</span>
-              <span class="text-xs text-blue-100">Sign, fill, mark up, or redact</span>
-            </button>
-            <button
-              type="button"
-              class="flex flex-col items-center gap-1 rounded-2xl border border-neutral-200 bg-white px-4 py-4
-                shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 dark:border-neutral-800
-                dark:bg-neutral-900 dark:hover:border-blue-800 dark:hover:bg-blue-950/40"
-              onclick={() => (choice = 'verify')}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                class="h-6 w-6 text-emerald-600 dark:text-emerald-400">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" />
-                <path stroke-linecap="round" stroke-linejoin="round" d="M8.5 12l2.5 2.5 4.5-5" />
-              </svg>
-              <span class="font-semibold">Verify</span>
-              <span class="text-xs text-neutral-500 dark:text-neutral-400">Check for a RayPDF record</span>
             </button>
           </div>
         </div>
