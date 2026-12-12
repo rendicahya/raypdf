@@ -207,7 +207,7 @@
   let pageRotation = $state(0);
   const pageVertical = $derived(pageRotation % 180 !== 0);
   // About half the toolbar's width with a long font label.
-  const MARKUP_POPUP_HALF_WIDTH = 240;
+  const MARKUP_POPUP_HALF_WIDTH = 252;
 
   function updatePendingHighlight() {
     const sel = window.getSelection();
@@ -272,6 +272,18 @@
     e.preventDefault();
     e.stopPropagation();
     if (pendingHighlight) addMarkup(pendingHighlight.boxes, kind);
+  }
+
+  /** The selection toolbar's Copy: the text stays selected afterwards. */
+  async function copySelectedText(): Promise<boolean> {
+    const text = window.getSelection()?.toString() ?? '';
+    if (!text.trim()) return false;
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function addMarkup(boxes: Box[], kind: MarkupKind) {
@@ -2017,6 +2029,7 @@
       onMarkup={applyPendingMarkup}
       onComment={applyPendingComment}
       onPickColor={pickMarkupColor}
+      onCopy={copySelectedText}
     />
   {/if}
 

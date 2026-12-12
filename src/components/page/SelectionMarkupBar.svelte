@@ -6,7 +6,7 @@
   import type { MarkupKind } from '../../stores/editor';
 
   // The toolbar over selected text: the selection's font, highlight /
-  // underline / strikethrough in the chosen color, and Comment. Its buttons
+  // underline / strikethrough in the chosen color, Comment, and Copy. Its buttons
   // act on pointerdown (and click, for the keyboard), and it never takes
   // focus, so the text selection survives until a button uses it.
 
@@ -18,9 +18,26 @@
     onMarkup: (e: Event, kind: MarkupKind) => void;
     onComment: (e: Event) => void;
     onPickColor: (e: Event, color: string) => void;
+    /** Copies the selected text; resolves to whether it worked. */
+    onCopy: () => Promise<boolean>;
   }
 
-  let { anchor, font, onMarkup, onComment, onPickColor }: Props = $props();
+  let { anchor, font, onMarkup, onComment, onPickColor, onCopy }: Props = $props();
+
+  // A check replaces the copy icon for a moment after copying.
+  let copied = $state(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+  async function copy(e: Event) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!(await onCopy())) return;
+    copied = true;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copied = false), 1200);
+  }
+
+  $effect(() => () => clearTimeout(copiedTimer));
 </script>
 
 <div
@@ -79,6 +96,19 @@
   >
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5">
       <path stroke-linecap="round" stroke-linejoin="round" d={MENU_ICONS.comment} />
+    </svg>
+  </button>
+  <!-- Click only: the bar's pointerdown keeps the selection, and the bar stays. -->
+  <button
+    type="button"
+    aria-label={copied ? 'Copied' : 'Copy text'}
+    use:tooltip={copied ? 'Copied' : 'Copy text (Ctrl+C)'}
+    class="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-neutral-100
+      dark:hover:bg-neutral-800 {copied ? 'text-green-600 dark:text-green-400' : ''}"
+    onclick={copy}
+  >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5">
+      <path stroke-linecap="round" stroke-linejoin="round" d={copied ? MENU_ICONS.check : MENU_ICONS.copy} />
     </svg>
   </button>
   <span class="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700"></span>
