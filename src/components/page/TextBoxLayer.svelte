@@ -21,9 +21,11 @@
 
   interface Props {
     texts: PlacedText[];
+    /** Each item's place in the page's stacking order (its z-index), by id. */
+    stackIndex: Map<string, number>;
   }
 
-  let { texts }: Props = $props();
+  let { texts, stackIndex }: Props = $props();
 
   const page = getPageContext();
   const selection = page.selection;
@@ -129,6 +131,7 @@
     style:top="{t.y}px"
     style:width="{t.width}px"
     style:height="{t.height}px"
+    style:z-index={stackIndex.get(t.id)}
     onpointerdown={(e) => onPointerDown(e, t.id)}
     onpointermove={(e) => onPointerMove(e, t.id)}
     onpointerup={() => (movingId = null)}

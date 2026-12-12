@@ -264,24 +264,22 @@ export function insetBox(s: Pick<PlacedShape, 'x' | 'y' | 'width' | 'height' | '
 }
 
 /**
- * Draws shapes onto the exported pages. Coordinates go through the same
- * pdf.js viewport the editor showed, so shapes land where they were drawn on
- * any page rotation.
+ * Draws a shape onto its exported page. Coordinates go through the same
+ * pdf.js viewport the editor showed, so it lands where it was drawn on any
+ * page rotation. Export calls it in the page's stacking order.
  */
-export async function drawShapes(
+export async function drawPlacedShape(
   pdfDoc: PDFDocument,
   pdfjsDoc: PdfDocument,
-  shapes: PlacedShape[],
+  s: PlacedShape,
   renderScale: number,
   rotation: number,
   recorder?: EditableItemRecorder,
 ): Promise<void> {
-  for (const s of shapes) {
-    const page = pdfDoc.getPage(s.page - 1);
-    recorder?.begin(page);
-    await drawShape(page, pdfjsDoc, s, renderScale, rotation);
-    recorder?.end(page, 'shape', s);
-  }
+  const page = pdfDoc.getPage(s.page - 1);
+  recorder?.begin(page);
+  await drawShape(page, pdfjsDoc, s, renderScale, rotation);
+  recorder?.end(page, 'shape', s);
 }
 
 async function drawShape(
@@ -347,24 +345,24 @@ async function drawShape(
 }
 
 /**
- * Draws placed images onto the exported pages, upright as they were shown:
- * the image's bottom-left corner on screen is the anchor, and it's turned
- * against the page's rotation (as the page numbers are).
+ * Returns what draws a placed image onto its exported page, upright as it
+ * was shown: the image's bottom-left corner on screen is the anchor, and it's
+ * turned against the page's rotation (as the page numbers are). Export calls
+ * it in the page's stacking order.
  */
-export async function drawImages(
+export function imageDrawer(
   pdfDoc: PDFDocument,
   pdfjsDoc: PdfDocument,
-  images: PlacedImage[],
   imageFor: (id: string) => StoredImage | undefined,
   renderScale: number,
   rotation: number,
   recorder?: EditableItemRecorder,
-): Promise<void> {
+): (placed: PlacedImage) => Promise<void> {
   // Each image is embedded once, however many times it's placed.
   const embedded = new Map<string, PDFImage>();
-  for (const placed of images) {
+  return async (placed) => {
     const stored = imageFor(placed.imageId);
-    if (!stored) continue;
+    if (!stored) return;
     let image = embedded.get(placed.imageId);
     if (!image) {
       const bytes = new Uint8Array(await stored.blob.arrayBuffer());
@@ -387,5 +385,5 @@ export async function drawImages(
       opacity: placed.opacity,
     });
     recorder?.end(page, 'image', placed, image.ref);
-  }
+  };
 }

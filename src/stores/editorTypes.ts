@@ -18,6 +18,8 @@ export interface PlacedSignature {
   page: number;
   /** Degrees clockwise, as shown, turned about the box's centre (none means upright). The box above is the unturned one. */
   angle?: number;
+  /** Its place in the page's stacking order (lib/utils/stacking.ts); unset until the page is restacked. */
+  z?: number;
 }
 
 /** A user-drawn area to permanently strip from the exported PDF, in canvas pixel coordinates. */
@@ -68,6 +70,8 @@ export interface PlacedText {
   /** Superscript and subscript apply to the whole box: smaller text, raised or lowered within each line. */
   script: TextScript;
   align: TextAlign;
+  /** Its place in the page's stacking order (lib/utils/stacking.ts); unset until the page is restacked. */
+  z?: number;
 }
 
 /** A sticky-note style comment marker placed on the page, in canvas pixel coordinates. */
@@ -162,6 +166,8 @@ export interface PlacedShape {
   lineStyle?: LineStyle;
   /** Degrees clockwise as shown, about the box's centre (the box itself is unturned). Unset for upright. */
   angle?: number;
+  /** Its place in the page's stacking order (lib/utils/stacking.ts); unset until the page is restacked. */
+  z?: number;
 }
 
 /** An image placed on the page, in canvas pixel coordinates. The image itself is in stores/images.ts. */
@@ -176,6 +182,8 @@ export interface PlacedImage {
   page: number;
   /** 0.1 to 1. */
   opacity: number;
+  /** Its place in the page's stacking order (lib/utils/stacking.ts); unset until the page is restacked. */
+  z?: number;
 }
 
 /** Per-document editing state — one entry per uploaded PDF. */

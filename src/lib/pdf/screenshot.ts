@@ -7,6 +7,7 @@ import { FONT_FAMILY_CSS, SCRIPT_SCALE, SCRIPT_SHIFT } from '../../stores/textTo
 import { pageNumberAnchor, type PageLabel } from './pageNumbers';
 import { drawWatermarkOnCanvas, type PageWatermarkSettings } from './pageWatermark';
 import type { StoredImage } from '../../stores/images';
+import { stackOrder } from '../utils/stacking';
 
 /** An area of the page as fractions (0–1) of its width/height, so it's independent of zoom. */
 export interface CaptureArea {
@@ -27,6 +28,12 @@ interface Box {
   width: number;
   height: number;
 }
+
+/** A placed signature with its image, and its place in the page's stacking order (lib/utils/stacking.ts). */
+export type CaptureSignature = Box & { image: Blob; angle?: number; z?: number };
+/** A placed image with its picture. */
+export type CaptureImage = Box & { opacity: number; image: Blob; z?: number };
+type CaptureItems = { image: CaptureImage; shape: PlacedShape; signature: CaptureSignature; text: PlacedText };
 
 /** A form field's current value, as shown over the page. */
 export interface CaptureField extends Box {
@@ -51,11 +58,11 @@ export interface CaptureOverlays {
   markups: MarkupPaint[];
   redactions: Box[];
   /** Each placed signature with its image, visible watermark already applied (see lib/watermark/visible.ts). */
-  signatures: (Box & { image: Blob; angle?: number })[];
+  signatures: CaptureSignature[];
   texts: PlacedText[];
   shapes?: PlacedShape[];
   /** Each placed image with its picture. */
-  images?: (Box & { opacity: number; image: Blob })[];
+  images?: CaptureImage[];
   /** This page's number and header and footer text (`pageLabels`). */
   labels?: PageLabel[];
   /** The document's watermark, with its picture if it has one. */
@@ -128,38 +135,48 @@ async function drawOverlays(canvas: HTMLCanvasElement, overlays: CaptureOverlays
     await drawWatermarkOnCanvas(ctx, settings, image, canvas.width / scale, canvas.height / scale, overlays.renderScale);
   }
 
-  // Images, then shapes, under signatures and text, in the order export draws them.
-  for (const placed of overlays.images ?? []) {
-    const bitmap = await createImageBitmap(placed.image);
-    ctx.globalAlpha = placed.opacity;
-    ctx.drawImage(bitmap, placed.x, placed.y, placed.width, placed.height);
-    bitmap.close();
-  }
-  ctx.globalAlpha = 1;
-  for (const s of overlays.shapes ?? []) drawShape(ctx, s);
-
+  // Images, shapes, signatures, and text, in the page's stacking order, as export draws them.
   const bitmaps = new Map<Blob, ImageBitmap>();
-  for (const box of overlays.signatures) {
-    let bitmap = bitmaps.get(box.image);
+  const bitmapFor = async (blob: Blob) => {
+    let bitmap = bitmaps.get(blob);
     if (!bitmap) {
-      bitmap = await createImageBitmap(box.image);
-      bitmaps.set(box.image, bitmap);
+      bitmap = await createImageBitmap(blob);
+      bitmaps.set(blob, bitmap);
     }
-    // object-fit: contain, like the editor shows it.
-    const scale = Math.min(box.width / bitmap.width, box.height / bitmap.height);
-    const w = bitmap.width * scale;
-    const h = bitmap.height * scale;
-    // Turned about its centre, as the editor shows it.
-    ctx.save();
-    ctx.translate(box.x + box.width / 2, box.y + box.height / 2);
-    if (box.angle) ctx.rotate((box.angle * Math.PI) / 180);
-    ctx.drawImage(bitmap, -w / 2, -h / 2, w, h);
-    ctx.restore();
+    return bitmap;
+  };
+  const stacked = stackOrder<CaptureItems>({
+    image: overlays.images ?? [],
+    shape: overlays.shapes ?? [],
+    signature: overlays.signatures,
+    text: overlays.texts,
+  });
+  for (const entry of stacked) {
+    if (entry.kind === 'image') {
+      const placed = entry.item;
+      ctx.globalAlpha = placed.opacity;
+      ctx.drawImage(await bitmapFor(placed.image), placed.x, placed.y, placed.width, placed.height);
+      ctx.globalAlpha = 1;
+    } else if (entry.kind === 'shape') {
+      drawShape(ctx, entry.item);
+    } else if (entry.kind === 'signature') {
+      const box = entry.item;
+      const bitmap = await bitmapFor(box.image);
+      // object-fit: contain, like the editor shows it.
+      const scale = Math.min(box.width / bitmap.width, box.height / bitmap.height);
+      const w = bitmap.width * scale;
+      const h = bitmap.height * scale;
+      // Turned about its centre, as the editor shows it.
+      ctx.save();
+      ctx.translate(box.x + box.width / 2, box.y + box.height / 2);
+      if (box.angle) ctx.rotate((box.angle * Math.PI) / 180);
+      ctx.drawImage(bitmap, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    } else {
+      drawTextBox(ctx, entry.item);
+    }
   }
   bitmaps.forEach((b) => b.close());
-
-  for (const t of overlays.texts) drawTextBox(ctx, t);
-
   for (const label of overlays.labels ?? []) {
     const unit = overlays.renderScale;
     const factor = overlays.renderScale / scale;

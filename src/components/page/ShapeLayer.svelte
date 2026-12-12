@@ -13,9 +13,11 @@
 
   interface Props {
     shapes: PlacedShape[];
+    /** Each item's place in the page's stacking order (its z-index), by id. */
+    stackIndex: Map<string, number>;
   }
 
-  let { shapes }: Props = $props();
+  let { shapes, stackIndex }: Props = $props();
 
   const page = getPageContext();
   const bounds = () => {
@@ -29,6 +31,7 @@
     attr="placed-shape"
     id={s.id}
     box={s}
+    z={stackIndex.get(s.id)}
     selected={$selectedShapeId === s.id}
     label={SHAPE_LABELS[s.kind]}
     minSize={8}

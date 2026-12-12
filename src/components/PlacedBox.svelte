@@ -48,6 +48,8 @@
     line?: { flipX: boolean; flipY: boolean };
     /** A dragged end: the new box and corners, with any turn folded in. */
     onLineChange?: (geometry: Geometry & { flipX: boolean; flipY: boolean; angle: undefined }) => void;
+    /** Its z-index: its place in the page's stacking order. */
+    z?: number;
     children: Snippet;
   }
 
@@ -70,6 +72,7 @@
     onRotate,
     line,
     onLineChange,
+    z,
     children,
   }: Props = $props();
 
@@ -349,6 +352,7 @@
   style:width="{box.width + pad * 2}px"
   style:height="{box.height + pad * 2}px"
   style:transform={angle ? `rotate(${angle}deg)` : undefined}
+  style:z-index={z}
   onpointerdown={(e) => begin(e, 'move')}
   onpointermove={onPointerMove}
   onpointerup={onPointerUp}

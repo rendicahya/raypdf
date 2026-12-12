@@ -36,6 +36,7 @@ import {
   ZOOM_STEP,
 } from './editorGeometry';
 import { createHistory } from './editorHistory';
+import { restack, stackOrder, type StackEntry, type StackMove } from '../lib/utils/stacking';
 
 export * from './editorTypes';
 export { DEFAULT_RENDER_SCALE } from './editorGeometry';
@@ -69,6 +70,31 @@ function createDocumentState(file: File): PdfDocumentState {
 
 export function getActiveDocument(state: EditorState): PdfDocumentState | null {
   return state.documents.find((d) => d.id === state.activeId) ?? null;
+}
+
+type StackItems = {
+  signature: PlacedSignature;
+  text: PlacedText;
+  shape: PlacedShape;
+  image: PlacedImage;
+};
+export type StackedItem = ItemRef & { item: StackEntry<StackItems>['item'] };
+
+/** Everything selectable on one page of a document, bottom to top (lib/utils/stacking.ts). */
+export function pageStack(doc: Pick<PdfDocumentState, keyof PageItems>, page: number): StackedItem[] {
+  const on = <T extends { page: number }>(list: T[]) => list.filter((i) => i.page === page);
+  return stackOrder<StackItems>({
+    signature: on(doc.placedSignatures),
+    text: on(doc.texts),
+    shape: on(doc.shapes),
+    image: on(doc.images),
+  }).map(({ kind, item }) => ({ kind, id: item.id, item }));
+}
+
+/** The stack of the page the first of `refs` is on, or null if it's gone. */
+function pageStackOrder(doc: PdfDocumentState, refs: ItemRef[]): StackedItem[] | null {
+  const first = (doc[ITEM_LISTS[refs[0].kind]] as PageItem[]).find((i) => i.id === refs[0].id);
+  return first ? pageStack(doc, first.page) : null;
 }
 
 /** Applies `fn` to whichever document is currently active; a no-op if none is. */
@@ -656,6 +682,34 @@ function createEditorStore() {
     );
   }
 
+  /**
+   * Brings items (all on one page) to the front, forward, backward, or to the
+   * back, one undo step: every item on that page gets its new place as `z`.
+   */
+  function restackItems(refs: ItemRef[], move: StackMove) {
+    const doc = getActiveDocument(currentState());
+    if (!doc || refs.length === 0) return;
+    const order = pageStackOrder(doc, refs);
+    if (!order) return;
+    const next = restack(order, refs, move);
+    if (next.every((e, i) => e === order[i])) return;
+    const zs = new Map(next.map((e, i) => [e.id, i]));
+    recordActiveHistory(`restack-items-${crypto.randomUUID()}`);
+    update((state) =>
+      updateActiveDocument(state, (d) => {
+        const updated = { ...d, exported: false };
+        for (const kind of ITEM_KINDS) {
+          const key = ITEM_LISTS[kind];
+          (updated[key] as PageItem[]) = (d[key] as (PageItem & { z?: number })[]).map((item) => {
+            const z = zs.get(item.id);
+            return z === undefined || z === item.z ? item : { ...item, z };
+          });
+        }
+        return updated;
+      }),
+    );
+  }
+
   /** Records a value typed or picked into one of the PDF's own form fields. */
   function setFormValue(fieldName: string, value: string | boolean) {
     recordActiveHistory(`form-${fieldName}`);
@@ -1097,6 +1151,7 @@ function createEditorStore() {
     moveItems,
     duplicateItems,
     removeItems,
+    restackItems,
     setFormValue,
     setPageNumbers,
     setHeaderFooter,

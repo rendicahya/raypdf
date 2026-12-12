@@ -12,9 +12,11 @@
 
   interface Props {
     images: PlacedImage[];
+    /** Each item's place in the page's stacking order (its z-index), by id. */
+    stackIndex: Map<string, number>;
   }
 
-  let { images }: Props = $props();
+  let { images, stackIndex }: Props = $props();
 
   const page = getPageContext();
   const selection = page.selection;
@@ -31,6 +33,7 @@
       attr="placed-image"
       id={img.id}
       box={img}
+      z={stackIndex.get(img.id)}
       selected={selection.imageId === img.id}
       label="Image"
       keepAspect

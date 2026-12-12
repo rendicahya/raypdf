@@ -32,9 +32,11 @@
 
   interface Props {
     signatures: PlacedSignature[];
+    /** Each item's place in the page's stacking order (its z-index), by id. */
+    stackIndex: Map<string, number>;
   }
 
-  let { signatures }: Props = $props();
+  let { signatures, stackIndex }: Props = $props();
 
   const page = getPageContext();
   const selection = page.selection;
@@ -230,6 +232,7 @@
       style:width="{sig.width}px"
       style:height="{sig.height}px"
       style:transform={sig.angle ? `rotate(${sig.angle}deg)` : undefined}
+      style:z-index={stackIndex.get(sig.id)}
       onpointerdown={(e) => onPointerDown(e, sig.id)}
       onpointermove={(e) => onPointerMove(e, sig.id)}
       onpointerup={onPointerUp}

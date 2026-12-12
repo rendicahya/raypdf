@@ -66,6 +66,7 @@
     duplicateItemsOnPage,
   } from '../stores/itemSelection';
   import ShapeGraphic from './ShapeGraphic.svelte';
+  import { canRestack, stackOrder, type StackMove } from '../lib/utils/stacking';
   import {
     shapeToolMode,
     selectedShapeId,
@@ -701,14 +702,37 @@
     if (copy) selectSingle(copy);
   }
 
+  // The page's stacking order, bottom to top (lib/utils/stacking.ts): each
+  // item's CSS z-index, inside the items' own stacking context below.
+  const pageItemStack = $derived(
+    stackOrder<{ image: PlacedImage; shape: PlacedShape; signature: PlacedSignature; text: PlacedText }>({
+      image: imagesOnCurrentPage,
+      shape: shapesOnCurrentPage,
+      signature: signaturesOnCurrentPage,
+      text: textsOnCurrentPage,
+    }).map(({ kind, item }) => ({ kind, id: item.id })),
+  );
+  const stackIndex = $derived(new Map(pageItemStack.map((ref, i) => [ref.id, i])));
+
   /** Everything on this page that can be selected together, in drawing order. */
   function pageItemRefs(): ItemRef[] {
-    return [
-      ...imagesOnCurrentPage.map((i) => ({ kind: 'image' as const, id: i.id })),
-      ...shapesOnCurrentPage.map((s) => ({ kind: 'shape' as const, id: s.id })),
-      ...signaturesOnCurrentPage.map((s) => ({ kind: 'signature' as const, id: s.id })),
-      ...textsOnCurrentPage.map((t) => ({ kind: 'text' as const, id: t.id })),
-    ];
+    return pageItemStack.map(({ kind, id }) => ({ kind, id }));
+  }
+
+  /** The menu items that bring `refs` to the front, forward, backward, or to the back. */
+  function arrangeMenu(refs: ItemRef[]): ContextMenuItem {
+    const { up, down } = canRestack(pageItemStack, refs);
+    const restackTo = (move: StackMove) => () => editorStore.restackItems(refs, move);
+    return {
+      label: 'Arrange',
+      icon: MENU_ICONS.arrange,
+      children: [
+        { label: 'Bring to front', icon: MENU_ICONS.bringToFront, hint: 'Ctrl+Shift+]', disabled: !up, onSelect: restackTo('front') },
+        { label: 'Bring forward', icon: MENU_ICONS.bringForward, hint: 'Ctrl+]', disabled: !up, onSelect: restackTo('forward') },
+        { label: 'Send backward', icon: MENU_ICONS.sendBackward, hint: 'Ctrl+[', disabled: !down, onSelect: restackTo('backward') },
+        { label: 'Send to back', icon: MENU_ICONS.sendToBack, hint: 'Ctrl+Shift+[', disabled: !down, onSelect: restackTo('back') },
+      ],
+    };
   }
 
   function selectAllItems() {
@@ -719,9 +743,27 @@
   }
 
   // Ctrl+D duplicates the item selected on this page (a group handles its own).
+  // Ctrl+] / Ctrl+[ bring the selection (a group, or the one item) forward or
+  // backward, with Shift to the front or back.
   function onWindowKeydown(e: KeyboardEvent) {
-    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'd') return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
+      const group = $itemSelection;
+      const single = currentItem();
+      const refs =
+        group && group.docId === $activeDocument?.id && group.page === pageNumber
+          ? group.items
+          : single && !sel.editingTextId
+            ? [single]
+            : null;
+      if (!refs) return;
+      e.preventDefault();
+      const up = e.code === 'BracketRight';
+      editorStore.restackItems(refs, e.shiftKey ? (up ? 'front' : 'back') : up ? 'forward' : 'backward');
+      return;
+    }
+    if (e.shiftKey || e.key.toLowerCase() !== 'd') return;
     const ref = currentItem();
     if (!ref || sel.editingTextId) return;
     e.preventDefault();
@@ -1514,6 +1556,7 @@
           separatorBefore: true,
           onSelect: () => duplicateSelection(bounds),
         },
+        arrangeMenu(group.items),
         { ...deleteItem(count === 1 ? 'Delete' : `Delete ${count} items`, deleteSelection) },
       ];
     }
@@ -1534,6 +1577,7 @@
           },
         },
         duplicate({ kind: 'shape', id: shape.id }),
+        arrangeMenu([{ kind: 'shape', id: shape.id }]),
         {
           ...deleteItem('Delete', () => {
             editorStore.removeShape(shape.id);
@@ -1557,6 +1601,7 @@
           },
         },
         duplicate({ kind: 'image', id: placedImageId }),
+        arrangeMenu([{ kind: 'image', id: placedImageId }]),
         {
           ...deleteItem('Delete image', () => {
             editorStore.removeImage(placedImageId);
@@ -1574,6 +1619,7 @@
       return [
         { label: 'Edit signature', icon: MENU_ICONS.edit, onSelect: () => editSignature(doc.placedSignatures.find((s) => s.id === signatureId), signatureId, sel) },
         duplicate({ kind: 'signature', id: signatureId }),
+        arrangeMenu([{ kind: 'signature', id: signatureId }]),
         {
           label: 'Rotate left',
           icon: MENU_ICONS.rotateLeft,
@@ -1631,6 +1677,7 @@
           },
         },
         duplicate({ kind: 'text', id: text.id }),
+        arrangeMenu([{ kind: 'text', id: text.id }]),
         {
           ...deleteItem('Delete text', () => {
             editorStore.removeText(text.id);
@@ -1874,9 +1921,18 @@
   <!-- The PDF's own form fields, taking input only in Move mode (see formFieldsInteractive). -->
   <PageFormFields boxes={formBoxes} values={formValues} interactive={formFieldsInteractive} {docId} />
 
-  <!-- Images, then shapes: under signatures and text, as export draws them. -->
-  <ImageLayer images={imagesOnCurrentPage} />
-  <ShapeLayer shapes={shapesOnCurrentPage} />
+  <!-- Redaction boxes, under everything placed: export flattens them into the page first. -->
+  <RedactionLayer boxes={redactionsOnCurrentPage} />
+
+  <!-- Images, shapes, signatures, and text, stacked by the page's order (stackIndex)
+       as their z-index. The wrapper has no size, so it takes no clicks, and is a
+       stacking context of its own, so those z-indexes stay among these items. -->
+  <div class="absolute left-0 top-0 h-0 w-0" style:isolation="isolate">
+    <ImageLayer images={imagesOnCurrentPage} {stackIndex} />
+    <ShapeLayer shapes={shapesOnCurrentPage} {stackIndex} />
+    <SignatureLayer signatures={signaturesOnCurrentPage} {stackIndex} />
+    <TextBoxLayer texts={textsOnCurrentPage} {stackIndex} />
+  </div>
 
   {#if drawingShape}
     {@const kind = $shapeKind}
@@ -1950,12 +2006,6 @@
   {#if error}
     <div class="p-4 text-sm text-red-600">{error}</div>
   {/if}
-
-  <SignatureLayer signatures={signaturesOnCurrentPage} />
-
-  <RedactionLayer boxes={redactionsOnCurrentPage} />
-
-  <TextBoxLayer texts={textsOnCurrentPage} />
 
   <CommentLayer comments={commentsOnCurrentPage} />
 

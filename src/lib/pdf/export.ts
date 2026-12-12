@@ -12,7 +12,8 @@ import { drawPageLabels, type PageNumberSettings } from './pageNumbers';
 import { headerFooterDate, pageLabels, type HeaderFooterSettings } from './headerFooter';
 import { drawPageWatermark, type PageWatermarkSettings } from './pageWatermark';
 import { applyProtection, loadEditablePdf, type SaveProtection } from './password';
-import { drawImages, drawShapes } from './shapes';
+import { drawPlacedShape, imageDrawer } from './shapes';
+import { stackOrder } from '../utils/stacking';
 import { EditableItemRecorder, markEditableItems, removeEditableItems } from './editableItems';
 import { imageFor } from '../../stores/images';
 import { keepItemsEditable } from '../../stores/exportOptions';
@@ -165,6 +166,122 @@ async function embedCommentAnnotations(
   }
 }
 
+type StackedExportItems = { image: PlacedImage; shape: PlacedShape; signature: PlacedSignature; text: PlacedText };
+
+/** Returns what draws one placed signature onto its page, always flat. */
+function signatureDrawer(
+  pdfDoc: PDFDocument,
+  pdfjsDoc: PdfDocument,
+  signatureFor: SignatureLookup,
+  watermark: WatermarkOptions | undefined,
+  renderScale: number,
+  rotation: number,
+): (placement: PlacedSignature) => Promise<void> {
+  // Each distinct signature image is watermarked and embedded once, then
+  // reused by every placement that shows it.
+  const embedded = new Map<Blob, Awaited<ReturnType<typeof pdfDoc.embedPng>>>();
+
+  return async (placement) => {
+    const signatureBlob = signatureFor(placement.signatureId);
+    if (!signatureBlob) return;
+    let pngImage = embedded.get(signatureBlob);
+    if (!pngImage) {
+      const watermarkedBlob = await applyVisibleWatermark(signatureBlob, watermark);
+      pngImage = await pdfDoc.embedPng(await blobToBytes(watermarkedBlob));
+      embedded.set(signatureBlob, pngImage);
+    }
+
+    // Each `placement` is in canvas pixel coordinates for whatever page/scale/rotation
+    // PDFViewer was displaying. Re-derive the exact same pdf.js viewport for that
+    // page here and use its built-in point conversion — far less error-prone
+    // than reimplementing the rotation trigonometry by hand, and it stays
+    // correct for all four 90°-multiple rotations.
+    const pdfjsPage = await pdfjsDoc.getPage(placement.page);
+    const totalRotation = getTotalRotation(pdfjsPage, rotation);
+    const viewport = pdfjsPage.getViewport({ scale: renderScale, rotation: totalRotation });
+
+    // Drawn as shown: fitted in its box (object-fit: contain), upright on
+    // a rotated page, and turned about the box's centre by its own angle.
+    // pdf-lib turns an image counterclockwise about its bottom-left corner,
+    // so that corner is found from the centre.
+    const fit = Math.min(placement.width / pngImage.width, placement.height / pngImage.height);
+    const width = (pngImage.width * fit) / renderScale;
+    const height = (pngImage.height * fit) / renderScale;
+    const [cx, cy] = viewport.convertToPdfPoint(placement.x + placement.width / 2, placement.y + placement.height / 2);
+    const turn = totalRotation - (placement.angle ?? 0);
+    const t = (turn * Math.PI) / 180;
+    const x = cx - (width / 2) * Math.cos(t) + (height / 2) * Math.sin(t);
+    const y = cy - (width / 2) * Math.sin(t) - (height / 2) * Math.cos(t);
+
+    const targetPage = pdfDoc.getPage(placement.page - 1); // pdf-lib pages are 0-indexed
+    // Always flat: a signature is never kept editable after saving.
+    targetPage.drawImage(pngImage, { x, y, width, height, rotate: degrees(turn) });
+  };
+}
+
+/** Returns what draws one text box onto its page. */
+function textDrawer(
+  pdfDoc: PDFDocument,
+  pdfjsDoc: PdfDocument,
+  renderScale: number,
+  rotation: number,
+  recorder?: EditableItemRecorder,
+): (t: PlacedText) => Promise<void> {
+  // One embedded font per (family, bold, italic) combination, reused across
+  // every text box that shares it rather than re-embedding per box.
+  const fontCache = new Map<string, Awaited<ReturnType<typeof embedTextFont>>>();
+
+  return async (t) => {
+    if (!t.text.trim()) return;
+
+    const fontKey = `${t.fontFamily}-${t.bold}-${t.italic}`;
+    let font = fontCache.get(fontKey);
+    if (!font) {
+      font = await embedTextFont(pdfDoc, t.fontFamily, t.bold, t.italic);
+      fontCache.set(fontKey, font);
+    }
+
+    const pdfjsPage = await pdfjsDoc.getPage(t.page);
+    const totalRotation = getTotalRotation(pdfjsPage, rotation);
+    const viewport = pdfjsPage.getViewport({ scale: renderScale, rotation: totalRotation });
+
+    const [x1, y1] = viewport.convertToPdfPoint(t.x, t.y);
+    const [x2, y2] = viewport.convertToPdfPoint(t.x + t.width, t.y + t.height);
+
+    const x = Math.min(x1, x2);
+    const topY = Math.max(y1, y2);
+    const boxWidth = Math.abs(x2 - x1);
+    const boxHeight = Math.abs(y2 - y1);
+    // Canvas-px-to-PDF-point scale factor for this page/rotation, derived
+    // from the box itself rather than a fixed constant so it stays correct
+    // across zoom levels and rotations.
+    const pxToPt = t.width > 0 ? boxWidth / t.width : renderScale;
+
+    const targetPage = pdfDoc.getPage(t.page - 1);
+    recorder?.begin(targetPage);
+    drawTextBox(targetPage, {
+      text: t.text,
+      x,
+      topY,
+      width: boxWidth,
+      height: boxHeight,
+      font,
+      fontSize: t.fontSize * pxToPt,
+      color: hexToRgb(t.color),
+      background: t.background ? hexToRgb(t.background) : null,
+      opacity: t.opacity,
+      letterSpacing: t.letterSpacing * pxToPt,
+      wordSpacing: t.wordSpacing * pxToPt,
+      lineHeight: t.lineHeight,
+      underline: t.underline,
+      strikethrough: t.strikethrough,
+      script: t.script,
+      align: t.align,
+    });
+    recorder?.end(targetPage, 'text', t);
+  };
+}
+
 /**
  * Applies redaction and/or a signature to a document and returns the result.
  * Nothing here touches the network — everything runs with pdf-lib (and
@@ -222,106 +339,22 @@ async function exportWithPdfjs(params: ExportParams, pdfjsDoc: PdfDocument): Pro
   // The watermark goes right over the page's own content, under everything placed on it.
   if (pageWatermark) await drawPageWatermark(pdfDoc, pdfjsDoc, pageWatermark, imageFor, rotation);
 
-  if (images.length > 0) await drawImages(pdfDoc, pdfjsDoc, images, imageFor, renderScale, rotation, recorder);
-  if (shapes.length > 0) await drawShapes(pdfDoc, pdfjsDoc, shapes, renderScale, rotation, recorder);
-
-  if (signatureFor && placements.length > 0) {
-    // Each distinct signature image is watermarked and embedded once, then
-    // reused by every placement that shows it.
-    const embedded = new Map<Blob, Awaited<ReturnType<typeof pdfDoc.embedPng>>>();
-
-    for (const placement of placements) {
-      const signatureBlob = signatureFor(placement.signatureId);
-      if (!signatureBlob) continue;
-      let pngImage = embedded.get(signatureBlob);
-      if (!pngImage) {
-        const watermarkedBlob = await applyVisibleWatermark(signatureBlob, watermark);
-        pngImage = await pdfDoc.embedPng(await blobToBytes(watermarkedBlob));
-        embedded.set(signatureBlob, pngImage);
-      }
-
-      // Each `placement` is in canvas pixel coordinates for whatever page/scale/rotation
-      // PDFViewer was displaying. Re-derive the exact same pdf.js viewport for that
-      // page here and use its built-in point conversion — far less error-prone
-      // than reimplementing the rotation trigonometry by hand, and it stays
-      // correct for all four 90°-multiple rotations.
-      const pdfjsPage = await pdfjsDoc.getPage(placement.page);
-      const totalRotation = getTotalRotation(pdfjsPage, rotation);
-      const viewport = pdfjsPage.getViewport({ scale: renderScale, rotation: totalRotation });
-
-      // Drawn as shown: fitted in its box (object-fit: contain), upright on
-      // a rotated page, and turned about the box's centre by its own angle.
-      // pdf-lib turns an image counterclockwise about its bottom-left corner,
-      // so that corner is found from the centre.
-      const fit = Math.min(placement.width / pngImage.width, placement.height / pngImage.height);
-      const width = (pngImage.width * fit) / renderScale;
-      const height = (pngImage.height * fit) / renderScale;
-      const [cx, cy] = viewport.convertToPdfPoint(placement.x + placement.width / 2, placement.y + placement.height / 2);
-      const turn = totalRotation - (placement.angle ?? 0);
-      const t = (turn * Math.PI) / 180;
-      const x = cx - (width / 2) * Math.cos(t) + (height / 2) * Math.sin(t);
-      const y = cy - (width / 2) * Math.sin(t) - (height / 2) * Math.cos(t);
-
-      const targetPage = pdfDoc.getPage(placement.page - 1); // pdf-lib pages are 0-indexed
-      // Always flat: a signature is never kept editable after saving.
-      targetPage.drawImage(pngImage, { x, y, width, height, rotate: degrees(turn) });
-    }
-  }
-
-  if (texts.length > 0) {
-    // One embedded font per (family, bold, italic) combination, reused across
-    // every text box that shares it rather than re-embedding per box.
-    const fontCache = new Map<string, Awaited<ReturnType<typeof embedTextFont>>>();
-
-    for (const t of texts) {
-      if (!t.text.trim()) continue;
-
-      const fontKey = `${t.fontFamily}-${t.bold}-${t.italic}`;
-      let font = fontCache.get(fontKey);
-      if (!font) {
-        font = await embedTextFont(pdfDoc, t.fontFamily, t.bold, t.italic);
-        fontCache.set(fontKey, font);
-      }
-
-      const pdfjsPage = await pdfjsDoc.getPage(t.page);
-      const totalRotation = getTotalRotation(pdfjsPage, rotation);
-      const viewport = pdfjsPage.getViewport({ scale: renderScale, rotation: totalRotation });
-
-      const [x1, y1] = viewport.convertToPdfPoint(t.x, t.y);
-      const [x2, y2] = viewport.convertToPdfPoint(t.x + t.width, t.y + t.height);
-
-      const x = Math.min(x1, x2);
-      const topY = Math.max(y1, y2);
-      const boxWidth = Math.abs(x2 - x1);
-      const boxHeight = Math.abs(y2 - y1);
-      // Canvas-px-to-PDF-point scale factor for this page/rotation, derived
-      // from the box itself rather than a fixed constant so it stays correct
-      // across zoom levels and rotations.
-      const pxToPt = t.width > 0 ? boxWidth / t.width : renderScale;
-
-      const targetPage = pdfDoc.getPage(t.page - 1);
-      recorder?.begin(targetPage);
-      drawTextBox(targetPage, {
-        text: t.text,
-        x,
-        topY,
-        width: boxWidth,
-        height: boxHeight,
-        font,
-        fontSize: t.fontSize * pxToPt,
-        color: hexToRgb(t.color),
-        background: t.background ? hexToRgb(t.background) : null,
-        opacity: t.opacity,
-        letterSpacing: t.letterSpacing * pxToPt,
-        wordSpacing: t.wordSpacing * pxToPt,
-        lineHeight: t.lineHeight,
-        underline: t.underline,
-        strikethrough: t.strikethrough,
-        script: t.script,
-        align: t.align,
-      });
-      recorder?.end(targetPage, 'text', t);
-    }
+  // Images, shapes, signatures, and text, each page's in its stacking order
+  // (lib/utils/stacking.ts), as the editor shows them.
+  const drawImage = imageDrawer(pdfDoc, pdfjsDoc, imageFor, renderScale, rotation, recorder);
+  const drawSignature = signatureFor ? signatureDrawer(pdfDoc, pdfjsDoc, signatureFor, watermark, renderScale, rotation) : null;
+  const drawText = textDrawer(pdfDoc, pdfjsDoc, renderScale, rotation, recorder);
+  const stacked = stackOrder<StackedExportItems>({
+    image: images,
+    shape: shapes,
+    signature: drawSignature ? placements : [],
+    text: texts,
+  });
+  for (const entry of stacked) {
+    if (entry.kind === 'image') await drawImage(entry.item);
+    else if (entry.kind === 'shape') await drawPlacedShape(pdfDoc, pdfjsDoc, entry.item, renderScale, rotation, recorder);
+    else if (entry.kind === 'signature') await drawSignature?.(entry.item);
+    else await drawText(entry.item);
   }
   recorder?.finish();
 
