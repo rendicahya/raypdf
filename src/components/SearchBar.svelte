@@ -107,6 +107,18 @@
     }
   }
 
+  // A click on the document (a page or the space around it) closes the bar.
+  // Capture phase, so page handlers that stop the event can't keep it open.
+  $effect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest('[data-pdf-scroll-container]') && !target.closest('[role="search"]')) closeSearch();
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    return () => window.removeEventListener('pointerdown', onPointerDown, true);
+  });
+
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter') {
       e.preventDefault();
