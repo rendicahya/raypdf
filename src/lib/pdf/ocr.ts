@@ -28,6 +28,8 @@ export interface OcrPage {
   /** 1-indexed. */
   page: number;
   words: OcrWord[];
+  /** The words as plain text, line by line, for showing and copying. */
+  text: string;
 }
 
 export type OcrProgress =
@@ -198,7 +200,7 @@ export async function recognizePages(
       onProgress({ phase: 'recognizing', done: i, total: pages.length });
       const { canvas, viewport } = await renderForOcr(pdf, pageNumber, extraRotation);
       const { data } = await worker.recognize(canvas, {}, { blocks: true });
-      results.push({ page: pageNumber, words: wordsOf(data, viewport) });
+      results.push({ page: pageNumber, words: wordsOf(data, viewport), text: textOf(data) });
       canvas.width = canvas.height = 0; // let the browser free the bitmap right away
     }
   } finally {

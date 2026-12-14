@@ -28,8 +28,6 @@
     'disabled:cursor-not-allowed disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800';
   // Add image is a file picker, not a tool, but looks like the ToolButtons beside it.
   const toolButtonClass = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors';
-  // Separates the groups of tools: basics, sign and fill, mark up, protect, pages.
-  const dividerClass = 'h-6 w-px shrink-0 bg-neutral-200 dark:bg-neutral-700';
 
   const zoomPercent = $derived(Math.round(($editorStore.renderScale / DEFAULT_RENDER_SCALE) * 100));
   const pageNumbers = $derived(
@@ -434,7 +432,7 @@
       </button>
     </div>
 
-    <!-- Basics -->
+    <!-- The tools, in one row without dividers: the everyday ones first. -->
     <ToolButton
       label="Move"
       tip={'Move: drag existing signatures, text, or redactions around (default)'}
@@ -470,19 +468,20 @@
       <path stroke-linecap="round" stroke-linejoin="round" d="M13 13l7 2.5-3 1.5-1.5 3z" />
     </ToolButton>
 
-    <div aria-hidden="true" class={dividerClass}></div>
-
-    <!-- Sign and fill -->
     <ToolButton
-      label="Signature"
-      tip={'Signature: open the signature panel to place, manage, and watermark signatures'}
-      active={$activeTool === 'signature'}
-      activeClass="border-indigo-600 bg-indigo-600 text-white"
-      onclick={() => toggleTool('signature')}
+      label="Recognize text"
+      tip={'Recognize text (OCR): make scanned text searchable and copyable, on this page, every page, or an area'}
+      active={$ocrAreaMode}
+      activeClass="border-cyan-600 bg-cyan-600 text-white"
+      disabled={isOcrRunning($ocrStatus)}
+      menuOpen={ocrMenu !== null}
+      onclick={toggleOcrMenu}
     >
-      <path stroke-linecap="round" stroke-linejoin="round" d="M4 20l4-1 10-10a2.121 2.121 0 0 0-3-3L5 16l-1 4z" />
-      <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l3 3" />
+      <path stroke-linecap="round" stroke-linejoin="round" d={MENU_ICONS.recognize} />
     </ToolButton>
+    {#if ocrMenu}
+      <ContextMenu x={ocrMenu.x} y={ocrMenu.y} items={ocrMenuItems} onClose={closeOcrMenu} above />
+    {/if}
 
     <ToolButton
       label="Add Text"
@@ -491,7 +490,50 @@
       activeClass="border-blue-600 bg-blue-600 text-white"
       onclick={() => toggleTool('text')}
     >
-      <path stroke-linecap="round" stroke-linejoin="round" d="M5 6h14M12 6v12" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14M12 4v16" />
+    </ToolButton>
+
+    <ToolButton
+      label="Comment"
+      tip={'Comment: click on the document to leave a sticky note'}
+      active={$activeTool === 'comment'}
+      activeClass="border-amber-500 bg-amber-500 text-white"
+      onclick={() => toggleTool('comment')}
+    >
+      <path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H8l-4 4V5Z" />
+    </ToolButton>
+
+    <ToolButton
+      label="Watermark"
+      tip={'Watermark: stamp a word or a picture across every page'}
+      active={$activeTool === 'watermark'}
+      activeClass="border-amber-600 bg-amber-600 text-white"
+      onclick={() => toggleTool('watermark')}
+    >
+      <rect x="5" y="3" width="14" height="18" rx="1.5" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M8.5 15.5l7-7M8.5 11.5l3-3M12.5 15.5l3-3" />
+    </ToolButton>
+
+    <ToolButton
+      label="Signature"
+      tip={'Signature: open the signature panel to place, manage, and watermark signatures'}
+      active={$activeTool === 'signature'}
+      activeClass="border-indigo-600 bg-indigo-600 text-white"
+      onclick={() => toggleTool('signature')}
+    >
+      <path stroke-linecap="round" stroke-linejoin="round" d="M3 15c2-5 4-8 5.5-8S9 13 11 13s2.5-4.5 4.5-4.5S16 13 18 13c1 0 2-1 3-2.5" />
+      <path stroke-linecap="round" d="M3 20h18" />
+    </ToolButton>
+
+    <ToolButton
+      label="Shapes"
+      tip={'Shapes: drag on the page to draw a shape, line, or arrow'}
+      active={$activeTool === 'shapes'}
+      activeClass="border-fuchsia-600 bg-fuchsia-600 text-white"
+      onclick={() => toggleTool('shapes')}
+    >
+      <rect x="3" y="11" width="10" height="10" rx="1" />
+      <circle cx="16" cy="8" r="5" />
     </ToolButton>
 
     <label
@@ -508,33 +550,6 @@
       </svg>
     </label>
 
-    <div aria-hidden="true" class={dividerClass}></div>
-
-    <!-- Mark up -->
-    <ToolButton
-      label="Comment"
-      tip={'Comment: click on the document to leave a sticky note'}
-      active={$activeTool === 'comment'}
-      activeClass="border-amber-500 bg-amber-500 text-white"
-      onclick={() => toggleTool('comment')}
-    >
-      <path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H8l-4 4V5Z" />
-    </ToolButton>
-
-    <ToolButton
-      label="Shapes"
-      tip={'Shapes: drag on the page to draw a shape, line, or arrow'}
-      active={$activeTool === 'shapes'}
-      activeClass="border-fuchsia-600 bg-fuchsia-600 text-white"
-      onclick={() => toggleTool('shapes')}
-    >
-      <rect x="3" y="11" width="10" height="10" rx="1" />
-      <circle cx="16" cy="8" r="5" />
-    </ToolButton>
-
-    <div aria-hidden="true" class={dividerClass}></div>
-
-    <!-- Protect -->
     <ToolButton
       label="Redact"
       tip={'Redact: draw a box to permanently remove content from the exported PDF'}
@@ -546,20 +561,6 @@
       <path stroke-linecap="round" d="M8 12h8" />
     </ToolButton>
 
-    <ToolButton
-      label="Watermark"
-      tip={'Watermark: stamp a word or a picture across every page'}
-      active={$activeTool === 'watermark'}
-      activeClass="border-amber-600 bg-amber-600 text-white"
-      onclick={() => toggleTool('watermark')}
-    >
-      <rect x="5" y="3" width="14" height="18" rx="1.5" />
-      <path stroke-linecap="round" stroke-linejoin="round" d="M8.5 15.5l7-7M8.5 11.5l3-3M12.5 15.5l3-3" />
-    </ToolButton>
-
-    <div aria-hidden="true" class={dividerClass}></div>
-
-    <!-- Pages -->
     <ToolButton
       label="Page numbers, header & footer"
       tip={'Page numbers, header & footer: number the pages, or add text along their top and bottom'}
@@ -591,20 +592,5 @@
       <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
       <circle cx="12" cy="12" r="3" />
     </ToolButton>
-
-    <ToolButton
-      label="Recognize text"
-      tip={'Recognize text (OCR): make scanned text searchable and copyable, on this page, every page, or an area'}
-      active={$ocrAreaMode}
-      activeClass="border-cyan-600 bg-cyan-600 text-white"
-      disabled={isOcrRunning($ocrStatus)}
-      menuOpen={ocrMenu !== null}
-      onclick={toggleOcrMenu}
-    >
-      <path stroke-linecap="round" stroke-linejoin="round" d={MENU_ICONS.recognize} />
-    </ToolButton>
-    {#if ocrMenu}
-      <ContextMenu x={ocrMenu.x} y={ocrMenu.y} items={ocrMenuItems} onClose={closeOcrMenu} above />
-    {/if}
   </div>
 </div>

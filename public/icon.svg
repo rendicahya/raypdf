@@ -2,10 +2,21 @@
   <rect width="512" height="512" rx="112" fill="#2563eb" />
   <path
     d="M112 336c28-64 56-96 84-96s28 56 56 56 40-72 68-72 32 64 60 64 40-48 20-88"
+    transform="translate(0 -78)"
     fill="none"
     stroke="#ffffff"
     stroke-width="28"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
+  <text
+    x="256"
+    y="386"
+    text-anchor="middle"
+    fill="#ffffff"
+    font-family="'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif"
+    font-size="84"
+    font-weight="700"
+    letter-spacing="-1"
+  >RayPDF</text>
 </svg>

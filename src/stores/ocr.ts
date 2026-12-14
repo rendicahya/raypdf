@@ -21,7 +21,7 @@ export type OcrStatus =
   | { state: 'checking' }
   | { state: 'loading' }
   | { state: 'recognizing'; done: number; total: number }
-  /** `text`, when set, is what was read in an area, offered for copying. */
+  /** `text`, when set, is what was read, shown and offered for copying. */
   | { state: 'finished'; message: string; error?: boolean; text?: string };
 
 export const ocrStatus = writable<OcrStatus>({ state: 'idle' });
@@ -112,7 +112,9 @@ export async function recognizeText(pages?: number[]): Promise<void> {
       return;
     }
     const where = found.length === 1 ? `page ${found[0].page}` : `${found.length} pages`;
-    finish(`Text recognized on ${where}. You can now find, select, and copy it.`);
+    const text =
+      found.length === 1 ? found[0].text : found.map((r) => `Page ${r.page}\n\n${r.text}`).join('\n\n\n');
+    finish(`Text recognized on ${where}. You can now find, select, and copy it.`, false, text);
   } catch (e) {
     if (!cancelled()) failed(e);
   }
@@ -157,7 +159,7 @@ export async function recognizeTextInArea(page: number, area: CaptureArea): Prom
       finish('This text was already on the page, so nothing was added.', false, text);
       return;
     }
-    const applied = await editorStore.addRecognizedText(id, file, [{ page, words: newWords }]);
+    const applied = await editorStore.addRecognizedText(id, file, [{ page, words: newWords, text }]);
     if (cancelled()) return;
     if (!applied) {
       finish('The page changed while its text was being recognized, so nothing was added. Try again.', true);
