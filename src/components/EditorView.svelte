@@ -12,7 +12,7 @@
   import { markdownExport } from '../stores/markdownExport';
   import { search, openSearch, closeSearch } from '../stores/search';
   import { editorStore, activeDocument, DEFAULT_RENDER_SCALE } from '../stores/editor';
-  import { pageSidebarOpen, pageSidebarWidth, togglePageSidebar } from '../stores/layout';
+  import { pageSidebarOpen, pageSidebarWidth, togglePageSidebar, pageGridOpen } from '../stores/layout';
   import { activeTool, turnOffTools } from '../stores/tools';
   import { ocrAreaMode, stopAreaSelection } from '../stores/ocr';
   import { activePanelTool, imagePropertiesId, shownPanelTool, toolPanelOpen, TOOL_PANEL_WIDTH } from '../stores/toolPanel';
@@ -48,7 +48,18 @@
     { isOn: () => !!$imagePropertiesId, turnOff: () => imagePropertiesId.set(null) },
     { isOn: () => $ocrAreaMode, turnOff: stopAreaSelection },
     { isOn: () => $search.open, turnOff: closeSearch },
+    { isOn: () => $pageGridOpen, turnOff: () => pageGridOpen.set(false) },
   ];
+
+  // The page grid has no page column to use a tool on, so opening it turns
+  // the tools off (and closes the search, whose matches are boxed on pages).
+  $effect(() => {
+    if (!$pageGridOpen) return;
+    turnOffTools();
+    imagePropertiesId.set(null);
+    stopAreaSelection();
+    closeSearch();
+  });
 
   // Editor keyboard shortcuts. All but Ctrl+F and zoom bail out while a form
   // control has focus, so native input/select behavior (e.g. arrow keys
@@ -135,6 +146,11 @@
 
 {#if active}
   <Toolbar />
+  {#if $pageGridOpen}
+    <div class="relative flex flex-1 overflow-hidden">
+      <PageSidebar grid />
+    </div>
+  {:else}
   <div class="relative flex flex-1 overflow-hidden" bind:clientWidth={editorAreaWidth}>
     <PageSidebar />
     <button
@@ -213,4 +229,5 @@
       <FloatingControls />
     </div>
   </div>
+  {/if}
 {/if}

@@ -50,6 +50,33 @@ export function movePdfPage(file: File, from: number, to: number): Promise<File>
   });
 }
 
+/**
+ * Puts the pages in a new order: `order[i]` is the original number (1-indexed)
+ * of the page that ends up at position i + 1. Every page appears once.
+ */
+export function reorderPdfPages(file: File, order: number[]): Promise<File> {
+  return editPdf(file, (pdfDoc) => {
+    const pages = pdfDoc.getPages();
+    if (order.length !== pages.length) throw new Error('The new page order is missing pages.');
+    for (let i = pages.length - 1; i >= 0; i--) pdfDoc.removePage(i);
+    // removePage also deletes the page objects themselves: put them back so they can be re-inserted.
+    for (const page of pages) pdfDoc.context.assign(page.ref, page.node);
+    order.forEach((original, i) => pdfDoc.insertPage(i, pages[original - 1]));
+  });
+}
+
+/**
+ * The page order after moving `pages` (1-indexed) together, in their current
+ * order, to the slot before page `before` (pageCount + 1 for the end).
+ */
+export function orderAfterMove(pageCount: number, pages: number[], before: number): number[] {
+  const moved = new Set(pages);
+  const all = Array.from({ length: pageCount }, (_, i) => i + 1);
+  const rest = all.filter((p) => !moved.has(p));
+  const at = rest.filter((p) => p < before).length;
+  return [...rest.slice(0, at), ...all.filter((p) => moved.has(p)), ...rest.slice(at)];
+}
+
 /** Removes the given pages (1-indexed). At least one page must be left. */
 export function deletePdfPages(file: File, pages: number[]): Promise<File> {
   return editPdf(file, (pdfDoc) => {

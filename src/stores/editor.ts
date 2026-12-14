@@ -918,6 +918,21 @@ function createEditorStore() {
     return editPages({ rewrite: async (file) => (await pageOps()).movePdfPage(file, from, to), mapPage, mapCurrent: mapPage });
   }
 
+  /**
+   * Moves several pages (1-indexed) together, keeping their order, to the slot
+   * before page `before` (pageCount + 1 for the end), as one undo step.
+   */
+  async function movePages(pages: number[], before: number) {
+    const doc = getActiveDocument(currentState());
+    if (!doc || pages.length === 0) return;
+    const ops = await pageOps();
+    const order = ops.orderAfterMove(doc.pageCount, pages, before);
+    if (order.every((original, i) => original === i + 1)) return;
+    const newPageOf = new Map(order.map((original, i) => [original, i + 1]));
+    const mapPage = (page: number) => newPageOf.get(page) ?? page;
+    return editPages({ rewrite: (file) => ops.reorderPdfPages(file, order), mapPage, mapCurrent: mapPage });
+  }
+
   /** Deletes pages (1-indexed) along with everything placed on them, as one undo step. */
   function deletePages(pages: number[]) {
     const removed = new Set(pages);
@@ -1164,6 +1179,7 @@ function createEditorStore() {
     rotateLeft,
     rotateRight,
     movePage,
+    movePages,
     deletePage,
     deletePages,
     duplicatePage,

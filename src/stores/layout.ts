@@ -14,3 +14,15 @@ export const pageSidebarWidth = persistedWritable('pageSidebarWidth', PAGE_SIDEB
 export function togglePageSidebar() {
   pageSidebarOpen.update((open) => !open);
 }
+
+/**
+ * Page grid view: every page of the document as a thumbnail, filling the
+ * editor in place of the page column, for reordering and other page edits.
+ */
+export const pageGridOpen = writable(false);
+
+export const PAGE_GRID_MIN_SIZE = 100;
+export const PAGE_GRID_MAX_SIZE = 360;
+
+/** Width in CSS pixels of each thumbnail in the page grid. */
+export const pageGridSize = persistedWritable('pageGridSize', 180);

@@ -1,8 +1,12 @@
 <script lang="ts">
-  import { editorStore, activeDocument } from '../stores/editor';
+  import { editorStore, activeDocument, canUndo, canRedo } from '../stores/editor';
   import {
     pageSidebarOpen,
     pageSidebarWidth,
+    pageGridOpen,
+    pageGridSize,
+    PAGE_GRID_MIN_SIZE,
+    PAGE_GRID_MAX_SIZE,
     PAGE_SIDEBAR_MIN_WIDTH,
     PAGE_SIDEBAR_MAX_WIDTH,
     PAGE_SIDEBAR_DEFAULT_WIDTH,
@@ -11,7 +15,7 @@
   import { exportDocument } from '../stores/exportDocument';
   import { getCachedPdf } from '../lib/pdf/docCache';
   import { getTotalRotation, type PdfDocument } from '../lib/pdf/loader';
-  import { PAGE_DRAG_TYPE } from '../lib/pdf/pageOps';
+  import { PAGE_DRAG_TYPE, orderAfterMove } from '../lib/pdf/pageOps';
   import { downloadSelectedPagesPdf } from '../lib/pdf/export';
   import { downloadPagesAsImages, type PageImageFormat } from '../lib/pdf/pageImages';
   import { tooltip } from '../lib/utils/tooltip';
@@ -23,6 +27,10 @@
   import { isDocumentFile } from '../stores/addDocuments';
   import { toPdfFiles } from '../lib/pdf/importFiles';
   import { formatFileSize, MAX_PDF_SIZE_BYTES } from '../lib/utils/fileValidation';
+
+  // `grid`: the page grid view (pageGridOpen), the same thumbnails filling the
+  // editor in rows instead of one column, for reordering many pages.
+  let { grid = false }: { grid?: boolean } = $props();
 
   let pdfDoc: PdfDocument | null = $state(null);
   let error: string | null = $state(null);
@@ -213,9 +221,15 @@
   // page (612pt) to fill the column, in steps so a drag doesn't re-render
   // on every pixel, and never below the original 0.22.
   const THUMB_SCALE_STEP = 0.11;
+  const thumbWidth = $derived(grid ? $pageGridSize - 12 : $pageSidebarWidth - 34);
   const thumbScale = $derived(
-    Math.max(0.22, Math.ceil(($pageSidebarWidth - 34) / 612 / THUMB_SCALE_STEP) * THUMB_SCALE_STEP),
+    Math.max(0.22, Math.ceil(thumbWidth / 612 / THUMB_SCALE_STEP) * THUMB_SCALE_STEP),
   );
+
+  function openPage(pageNumber: number) {
+    editorStore.goToPage(pageNumber);
+    pageGridOpen.set(false);
+  }
 
   // Resizing by dragging the sidebar's right edge (or arrow keys on it).
   let resizing = $state(false);
@@ -265,8 +279,12 @@
     const canDelete = pages.length < pageNumbers.length;
 
     const items: ContextMenuItem[] = [
+      ...(grid && !many
+        ? [{ label: 'Open page', icon: MENU_ICONS.select, onSelect: () => openPage(pageNumber) }]
+        : []),
       {
         label: many ? `Rotate ${count} left` : 'Rotate left',
+        separatorBefore: grid && !many,
         icon: MENU_ICONS.rotateLeft,
         onSelect: () => runPageEdit(() => editorStore.rotatePages(pages, -90), 'Failed to rotate'),
       },
@@ -279,7 +297,7 @@
         ? []
         : [
             {
-              label: 'Move page up',
+              label: grid ? 'Move page left' : 'Move page up',
               icon: MENU_ICONS.moveUp,
               disabled: pageNumber === 1,
               onSelect: () => {
@@ -288,7 +306,7 @@
               },
             },
             {
-              label: 'Move page down',
+              label: grid ? 'Move page right' : 'Move page down',
               icon: MENU_ICONS.moveDown,
               disabled: pageNumber === pageNumbers.length,
               onSelect: () => {
@@ -376,45 +394,56 @@
     }
   }
 
-  // Drag-and-drop reordering. `dropBefore` is the slot the dragged page would
-  // land in: the page number it would be inserted before, or pageCount + 1
-  // for the very end.
-  let draggedPage: number | null = $state(null);
+  // Drag-and-drop reordering. Dragging a page that's part of the selection
+  // moves every selected page, in order. `dropBefore` is the slot they would
+  // land in: the page number they would be inserted before, or pageCount + 1
+  // for the very end. In the grid, the slot comes from the left or right half
+  // of the page under the pointer; in the column, the top or bottom half.
+  let draggedPages: number[] | null = $state(null);
   let dropBefore: number | null = $state(null);
+  const draggedSet = $derived(new Set<number>(draggedPages ?? []));
+
+  // Whether dropping now would change the order at all.
+  const dropMoves = $derived(
+    draggedPages !== null &&
+      dropBefore !== null &&
+      orderAfterMove(pageNumbers.length, draggedPages, dropBefore).some((p, i) => p !== i + 1),
+  );
 
   function onDragStart(e: DragEvent, pageNumber: number) {
     if (busy || !e.dataTransfer) return;
-    draggedPage = pageNumber;
+    draggedPages = selectedSet.has(pageNumber) && selected.length > 1 ? [...selected] : [pageNumber];
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData(PAGE_DRAG_TYPE, String(pageNumber));
+    e.dataTransfer.setData(PAGE_DRAG_TYPE, draggedPages.join(','));
   }
 
   function onDragOver(e: DragEvent, pageNumber: number) {
-    if (draggedPage === null) return;
+    if (draggedPages === null) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    dropBefore = e.clientY < rect.top + rect.height / 2 ? pageNumber : pageNumber + 1;
+    const firstHalf = grid ? e.clientX < rect.left + rect.width / 2 : e.clientY < rect.top + rect.height / 2;
+    dropBefore = firstHalf ? pageNumber : pageNumber + 1;
   }
 
   function resetDrag() {
-    draggedPage = null;
+    draggedPages = null;
     dropBefore = null;
   }
 
   function onDrop(e: DragEvent) {
     e.preventDefault();
-    const from = draggedPage;
+    const pages = draggedPages;
     const before = dropBefore;
+    const moves = dropMoves;
     resetDrag();
-    if (from === null || before === null) return;
-
-    // Inserting after the page's own slot shifts everything up by one once it's removed.
-    const to = before > from ? before - 1 : before;
-    if (to === from) return;
+    if (pages === null || before === null || !moves) return;
 
     clearSelection();
-    runPageEdit(() => editorStore.movePage(from, to), 'Failed to move the page');
+    runPageEdit(
+      () => editorStore.movePages(pages, before),
+      pages.length > 1 ? 'Failed to move the pages' : 'Failed to move the page',
+    );
   }
 
   // PDF or Markdown files dragged in from outside: dropped between two
@@ -425,14 +454,20 @@
   let asideEl: HTMLElement | null = $state(null);
 
   function isFileDrag(e: DragEvent): boolean {
-    return draggedPage === null && !!e.dataTransfer?.types.includes('Files');
+    return draggedPages === null && !!e.dataTransfer?.types.includes('Files');
   }
 
-  function slotAt(clientY: number): number {
+  // The slot nearest a point. In the grid: the first page on the pointer's row
+  // (or a later row) whose middle is right of the pointer.
+  function slotAt(clientX: number, clientY: number): number {
     const items = asideEl?.querySelectorAll<HTMLElement>('[data-page-thumb]') ?? [];
     for (const item of items) {
       const rect = item.getBoundingClientRect();
-      if (clientY < rect.top + rect.height / 2) return Number(item.dataset.pageThumb);
+      if (!grid) {
+        if (clientY < rect.top + rect.height / 2) return Number(item.dataset.pageThumb);
+      } else if (clientY < rect.top || (clientY <= rect.bottom && clientX < rect.left + rect.width / 2)) {
+        return Number(item.dataset.pageThumb);
+      }
     }
     return pageNumbers.length + 1;
   }
@@ -441,7 +476,7 @@
     if (!isFileDrag(e) || !pdfDoc) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-    fileDropBefore = slotAt(e.clientY);
+    fileDropBefore = slotAt(e.clientX, e.clientY);
   }
 
   function onFileDragLeave(e: DragEvent) {
@@ -481,8 +516,17 @@
   // when dropping would leave the page where it is.
   function showIndicator(slot: number): boolean {
     if (fileDropBefore !== null) return fileDropBefore === slot;
-    return draggedPage !== null && dropBefore === slot && slot !== draggedPage && slot !== draggedPage + 1;
+    return dropBefore === slot && dropMoves;
   }
+
+  // The drop line: across the top (or bottom) of a page in the column, down
+  // its left (or right) side in the grid.
+  const indicatorBefore = $derived(
+    grid ? '-left-2 top-0 bottom-0 w-0.5' : '-top-1.5 left-0 right-0 h-0.5',
+  );
+  const indicatorAfter = $derived(
+    grid ? '-right-2 top-0 bottom-0 w-0.5' : '-bottom-1.5 left-0 right-0 h-0.5',
+  );
 
   const actionButtonClass =
     'flex h-6 w-6 items-center justify-center rounded text-neutral-600 transition-colors hover:bg-neutral-100 ' +
@@ -490,15 +534,86 @@
     'dark:hover:bg-neutral-700 dark:hover:text-white';
 </script>
 
-{#if $pageSidebarOpen}
-  <div class="relative flex shrink-0" style:width="{$pageSidebarWidth}px">
+{#if grid || $pageSidebarOpen}
+  <div
+    class="relative flex {grid ? 'min-w-0 flex-1 flex-col' : 'shrink-0'}"
+    style:width={grid ? null : `${$pageSidebarWidth}px`}
+  >
+  {#if grid}
+    <div
+      class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-neutral-200 bg-white px-4 py-2
+        text-sm dark:border-neutral-800 dark:bg-neutral-950"
+    >
+      <span class="font-medium">
+        {pageNumbers.length} {pageNumbers.length === 1 ? 'page' : 'pages'}
+      </span>
+      <span class="text-xs text-neutral-500 dark:text-neutral-400">
+        Drag pages to reorder · Ctrl/Shift-click to select several · double-click to open
+      </span>
+      <div class="ml-auto flex items-center gap-1">
+        <button
+          type="button"
+          class="{actionButtonClass} !h-7 !w-7"
+          aria-label="Undo"
+          use:tooltip={'Undo (Ctrl+Z)'}
+          disabled={busy || !$canUndo}
+          onclick={() => editorStore.undo()}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="{actionButtonClass} !h-7 !w-7"
+          aria-label="Redo"
+          use:tooltip={'Redo (Ctrl+Shift+Z)'}
+          disabled={busy || !$canRedo}
+          onclick={() => editorStore.redo()}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l6-6m0 0-6-6m6 6H9a6 6 0 0 0 0 12h3" />
+          </svg>
+        </button>
+        <label class="ml-2 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5" aria-hidden="true">
+            <rect x="4" y="4" width="7" height="7" rx="1" /><rect x="13" y="4" width="7" height="7" rx="1" />
+            <rect x="4" y="13" width="7" height="7" rx="1" /><rect x="13" y="13" width="7" height="7" rx="1" />
+          </svg>
+          <input
+            type="range"
+            aria-label="Thumbnail size"
+            min={PAGE_GRID_MIN_SIZE}
+            max={PAGE_GRID_MAX_SIZE}
+            step="20"
+            class="w-28 accent-blue-600"
+            bind:value={$pageGridSize}
+          />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="2" />
+          </svg>
+        </label>
+        <button
+          type="button"
+          class="ml-3 rounded-lg bg-blue-600 px-3 py-1 text-xs font-medium text-white transition-colors
+            hover:bg-blue-700"
+          use:tooltip={'Back to the pages (Esc)'}
+          onclick={() => pageGridOpen.set(false)}
+        >
+          Done
+        </button>
+      </div>
+    </div>
+  {/if}
   <!-- Keyboard shortcuts for the selection (Ctrl+A, Delete, Escape) arrive
        from whichever thumbnail or checkbox has focus. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <aside
     data-thumbnail-scroll
-    class="flex w-full select-none flex-col gap-2 overflow-y-auto border-r border-neutral-200 bg-neutral-50
-      p-3 dark:border-neutral-800 dark:bg-neutral-900"
+    class="w-full select-none overflow-y-auto bg-neutral-50 dark:bg-neutral-900 {grid
+      ? 'grid min-h-0 flex-1 content-start justify-center gap-4 p-6'
+      : 'flex flex-col gap-2 border-r border-neutral-200 p-3 dark:border-neutral-800'}"
+    style:grid-template-columns={grid ? `repeat(auto-fill, ${$pageGridSize}px)` : null}
     class:opacity-60={busy}
     aria-busy={busy}
     bind:this={asideEl}
@@ -512,10 +627,12 @@
     {:else if pdfDoc}
       {#if selecting}
         <div
-          class="sticky -top-3 z-10 -mx-3 -mt-3 flex flex-col gap-1.5 border-b border-neutral-200 bg-neutral-50/95 px-3
-            py-2 backdrop-blur dark:border-neutral-800 dark:bg-neutral-900/95"
+          class="sticky z-10 col-span-full flex border-b border-neutral-200 bg-neutral-50/95 py-2 backdrop-blur
+            dark:border-neutral-800 dark:bg-neutral-900/95 {grid
+            ? '-top-6 -mx-6 -mt-6 flex-row items-center justify-center gap-6 px-6'
+            : '-top-3 -mx-3 -mt-3 flex-col gap-1.5 px-3'}"
         >
-          <div class="flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
+          <div class="flex items-center justify-between gap-2 text-[11px] text-neutral-600 dark:text-neutral-300">
             <span class="font-medium">
               {selected.length} {selected.length === 1 ? 'page' : 'pages'} selected
             </span>
@@ -531,7 +648,7 @@
               </svg>
             </button>
           </div>
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between {grid ? 'gap-2' : ''}">
             <button
               type="button"
               class={actionButtonClass}
@@ -599,7 +716,7 @@
         </div>
       {/if}
       {#if pageError}
-        <p class="text-xs text-red-600 dark:text-red-400">{pageError}</p>
+        <p class="col-span-full text-xs text-red-600 dark:text-red-400">{pageError}</p>
       {/if}
       {#each pageNumbers as pageNumber (pageNumber)}
         {@const isActive = pageNumber === activePageNumber}
@@ -608,15 +725,18 @@
           data-page-thumb={pageNumber}
           draggable={!busy && pageNumbers.length > 1}
           class="group relative cursor-grab active:cursor-grabbing"
-          class:opacity-40={draggedPage === pageNumber}
+          class:opacity-40={draggedSet.has(pageNumber)}
           ondragstart={(e) => onDragStart(e, pageNumber)}
           ondragover={(e) => onDragOver(e, pageNumber)}
           ondrop={onDrop}
           ondragend={resetDrag}
+          ondblclick={() => {
+            if (grid) openPage(pageNumber);
+          }}
           oncontextmenu={(e) => onThumbnailContextMenu(e, pageNumber)}
         >
           {#if showIndicator(pageNumber)}
-            <div class="pointer-events-none absolute -top-1.5 left-0 right-0 h-0.5 rounded bg-blue-500"></div>
+            <div class="pointer-events-none absolute {indicatorBefore} rounded bg-blue-500"></div>
           {/if}
           <PageThumbnail
             {pdfDoc}
@@ -656,7 +776,7 @@
           />
 
           {#if pageNumber === pageNumbers.length && showIndicator(pageNumber + 1)}
-            <div class="pointer-events-none absolute -bottom-1.5 left-0 right-0 h-0.5 rounded bg-blue-500"></div>
+            <div class="pointer-events-none absolute {indicatorAfter} rounded bg-blue-500"></div>
           {/if}
         </div>
       {/each}
@@ -665,6 +785,7 @@
 
   <!-- Drag the edge to resize; double-click resets. Outside the scrolling
        aside so it stays put while the thumbnails scroll. -->
+  {#if !grid}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
@@ -685,6 +806,7 @@
     ondblclick={() => pageSidebarWidth.set(PAGE_SIDEBAR_DEFAULT_WIDTH)}
     onkeydown={onResizeKeydown}
   ></div>
+  {/if}
   </div>
 {/if}
 

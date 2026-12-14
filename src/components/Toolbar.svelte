@@ -8,6 +8,8 @@
   import { openSearch } from '../stores/search';
   import { addDocumentFiles, addDocumentsMessage, showAddDocumentsMessage } from '../stores/addDocuments';
   import { DOCUMENT_ACCEPT } from '../lib/pdf/importFiles';
+  import { pageGridOpen } from '../stores/layout';
+  import { tooltip } from '../lib/utils/tooltip';
 
   const findShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘F' : 'Ctrl+F';
 
@@ -50,6 +52,21 @@
     </div>
 
     <div class="ml-auto flex shrink-0 items-center gap-1 pb-2">
+      <button
+        type="button"
+        aria-label="Page grid"
+        aria-pressed={$pageGridOpen}
+        use:tooltip={$pageGridOpen ? 'Back to the pages (Esc)' : 'Page grid: see every page to reorder them'}
+        class="flex h-7 w-7 items-center justify-center rounded-lg transition-colors {$pageGridOpen
+          ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+          : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100'}"
+        onclick={() => pageGridOpen.update((open) => !open)}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5">
+          <rect x="4" y="4" width="7" height="7" rx="1" /><rect x="13" y="4" width="7" height="7" rx="1" />
+          <rect x="4" y="13" width="7" height="7" rx="1" /><rect x="13" y="13" width="7" height="7" rx="1" />
+        </svg>
+      </button>
       <button
         type="button"
         aria-label="Find in document"
