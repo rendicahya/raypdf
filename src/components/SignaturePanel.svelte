@@ -27,7 +27,7 @@
   import { getCachedPdf } from '../lib/pdf/docCache';
   import { boxToRatio, placementFromRatioForDocument } from '../lib/pdf/placement';
   import { wheelRange } from '../lib/utils/wheelRange';
-  import { SIGNATURE_DRAG_TYPE } from '../lib/signature/layout';
+  import { SIGNATURE_DRAG_TYPE, SIGNATURE_GRAB_TYPE, grabFraction } from '../lib/signature/layout';
   import SignatureCreator from './SignatureCreator.svelte';
 
   interface Props {
@@ -108,6 +108,7 @@
 
   function onDragStart(e: DragEvent, id: string) {
     e.dataTransfer?.setData(SIGNATURE_DRAG_TYPE, id);
+    e.dataTransfer?.setData(SIGNATURE_GRAB_TYPE, grabFraction(e));
     e.dataTransfer?.setData('text/plain', 'signature');
   }
 

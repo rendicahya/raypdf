@@ -130,7 +130,7 @@
   } from '../stores/textTool';
   import { signatureStore, resolveSignature } from '../stores/signature';
   import { openTextTool, openShapeTool, openImageProperties } from '../stores/toolPanel';
-  import { SIGNATURE_DRAG_TYPE } from '../lib/signature/layout';
+  import { SIGNATURE_DRAG_TYPE, SIGNATURE_GRAB_TYPE, parseGrabFraction } from '../lib/signature/layout';
   import { currentWatermarkOptions } from '../stores/watermark';
   import { fitWithinBox } from '../lib/signature/layout';
 
@@ -1038,7 +1038,7 @@
     // otherwise be added as a plain image, without the watermark.
     const signatureId = e.dataTransfer?.getData(SIGNATURE_DRAG_TYPE);
     if (signatureId) {
-      placeSignatureAt(e, signatureId);
+      placeSignatureAt(e, signatureId, parseGrabFraction(e.dataTransfer?.getData(SIGNATURE_GRAB_TYPE)));
       return;
     }
     // Anything else (a .txt, a zip, text from another app) is nothing to place.
@@ -1103,7 +1103,8 @@
   type ClientPoint = { clientX: number; clientY: number };
 
   /** Places a saved signature (the active one unless given) centered on a point of the page. */
-  function placeSignatureAt(e: ClientPoint, signatureId?: string) {
+  /** `grab` is the point of the signature that goes under the pointer (fractions of its box). */
+  function placeSignatureAt(e: ClientPoint, signatureId?: string, grab = { fx: 0.5, fy: 0.5 }) {
     const doc = $activeDocument;
     if (!doc) return;
 
@@ -1112,8 +1113,8 @@
 
     const { width, height } = fitWithinBox(sig.naturalWidth, sig.naturalHeight);
     const rect = canvasEl.getBoundingClientRect();
-    const x = clamp(e.clientX - rect.left - width / 2, 0, rect.width - width);
-    const y = clamp(e.clientY - rect.top - height / 2, 0, rect.height - height);
+    const x = clamp(e.clientX - rect.left - width * grab.fx, 0, rect.width - width);
+    const y = clamp(e.clientY - rect.top - height * grab.fy, 0, rect.height - height);
 
     const placement = { x, y, width, height, page: pageNumber, signatureId: sig.id };
     const id = editorStore.addSignature(placement);

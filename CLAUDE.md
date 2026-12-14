@@ -129,7 +129,7 @@ The bottom toolbar is positioned by EditorView, centred on the area right of the
 
 Save / Print (ExportButton) sit at the right end of the top Toolbar; the chevron menu holds the other save options and the export toggles. Ctrl+S and Ctrl+P (ExportButton) save and print the edited PDF, like the Save and Print buttons; Ctrl+wheel (PDFPages, zooming around the pointer) and Ctrl+= / − / 0 (EditorView) zoom the document instead of the browser.
 
-The user drags the signature from the panel onto the document.
+The user drags the signature from the panel onto the document. The drop keeps the point where it was grabbed under the pointer (`SIGNATURE_GRAB_TYPE` in `lib/signature/layout.ts`, fractions of the preview), not its centre.
 
 Supported interactions:
 
