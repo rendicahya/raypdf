@@ -1054,6 +1054,16 @@
     if ($redactMode || e.button !== 0) return;
 
     if ($textToolMode) {
+      // While a text box is selected (just added, or being typed in), a
+      // click elsewhere only deselects it; the next click adds a box. The
+      // default action is left alone here, so a textarea being typed in on
+      // another page blurs and saves itself.
+      if ($selectedTextId || sel.editingTextId) {
+        e.stopPropagation();
+        if (sel.editingTextId) textEditing.commit();
+        $selectedTextId = null;
+        return;
+      }
       // preventDefault stops the browser's own default action for this
       // pointerdown — normally "focus whatever's focusable at the target, or
       // else blur the current focus" — which otherwise runs right after this
@@ -1068,12 +1078,6 @@
       // no box there and immediately close the one just opened.
       e.preventDefault();
       e.stopPropagation();
-      // Add Text mode stays on after placing one box (so several can be
-      // added in a row), so a click elsewhere on the canvas to start a new
-      // box arrives here too — commit whatever's currently being edited
-      // first, otherwise reassigning sel.editingTextId to the new box below
-      // would discard the previous one's typed text unsaved.
-      if (sel.editingTextId) textEditing.commit();
       addTextAt(e);
       return;
     }
