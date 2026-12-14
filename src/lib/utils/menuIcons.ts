@@ -41,6 +41,8 @@ export const MENU_ICONS = {
   distributeH: 'M3 3v18 M21 3v18 M7 8h3v8H7Z M14 8h3v8h-3Z',
   distributeV: 'M3 3h18 M3 21h18 M8 7h8v3H8Z M8 14h8v3H8Z',
   selectAll: 'M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M8 9h8v6H8Z',
+  // Snapping: a magnet.
+  snap: 'M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4Z M6 8h4 M14 8h4',
   // Stacking order: overlapping squares, the arrows showing which way it goes.
   arrange: 'M4 4h10v10H4Z M10 10h10v10H10Z',
   bringToFront: 'M9 9h11v11H9Z M4 15V5a1 1 0 0 1 1-1h10',

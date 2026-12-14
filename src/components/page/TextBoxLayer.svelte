@@ -10,6 +10,7 @@
   } from '../../stores/textTool';
   import { openTextTool } from '../../stores/toolPanel';
   import { getPageContext } from './pageContext.svelte';
+  import { snapItemPosition, clearSnapGuides } from '../../stores/objectSelectTool';
   import { arrowStep, clamp, resizedBox } from '../../lib/utils/boxGeometry';
 
   // The text boxes on one page: typed into directly (textEditing.svelte.ts),
@@ -59,8 +60,13 @@
     const t = textById(id);
     if (!t) return;
     const rect = page.canvasRect();
-    const x = clamp(e.clientX - rect.left - moveOffset.x, 0, rect.width - t.width);
-    const y = clamp(e.clientY - rect.top - moveOffset.y, 0, rect.height - t.height);
+    const at = snapItemPosition(
+      { kind: 'text', id },
+      { ...t, x: e.clientX - rect.left - moveOffset.x, y: e.clientY - rect.top - moveOffset.y },
+      rect,
+    );
+    const x = clamp(at.x, 0, rect.width - t.width);
+    const y = clamp(at.y, 0, rect.height - t.height);
     editorStore.updateText(id, { x, y });
   }
 
@@ -134,7 +140,10 @@
     style:z-index={stackIndex.get(t.id)}
     onpointerdown={(e) => onPointerDown(e, t.id)}
     onpointermove={(e) => onPointerMove(e, t.id)}
-    onpointerup={() => (movingId = null)}
+    onpointerup={() => {
+      movingId = null;
+      clearSnapGuides();
+    }}
     ondblclick={(e) => {
       e.stopPropagation();
       $selectedTextId = t.id;

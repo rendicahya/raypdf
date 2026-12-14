@@ -459,6 +459,17 @@
       <path stroke-linecap="round" stroke-linejoin="round" d="M8 5h8M12 5v14M8 19h8" />
     </ToolButton>
 
+    <ToolButton
+      label="Select objects"
+      tip={'Select objects: drag a box around signatures, text, shapes, and images to select them together (or hold Alt and drag)'}
+      active={$activeTool === 'objects'}
+      activeClass="border-blue-600 bg-blue-600 text-white"
+      onclick={() => toggleTool('objects')}
+    >
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.5 2.5" d="M4 4h12v8M4 4v12h8" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M13 13l7 2.5-3 1.5-1.5 3z" />
+    </ToolButton>
+
     <div aria-hidden="true" class={dividerClass}></div>
 
     <!-- Sign and fill -->

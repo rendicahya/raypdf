@@ -14,6 +14,7 @@
   import { tooltip } from '../../lib/utils/tooltip';
   import { arrowStep, clamp } from '../../lib/utils/boxGeometry';
   import { getPageContext } from './pageContext.svelte';
+  import { snapItemPosition, clearSnapGuides } from '../../stores/objectSelectTool';
   import {
     editSignature,
     normalizedAngle,
@@ -81,14 +82,20 @@
     const sig = sigById(id);
     if (!sig) return;
     const rect = page.canvasRect();
-    const x = clamp(e.clientX - rect.left - moveOffset.x, 0, rect.width - sig.width);
-    const y = clamp(e.clientY - rect.top - moveOffset.y, 0, rect.height - sig.height);
+    const at = snapItemPosition(
+      { kind: 'signature', id },
+      { ...sig, x: e.clientX - rect.left - moveOffset.x, y: e.clientY - rect.top - moveOffset.y },
+      rect,
+    );
+    const x = clamp(at.x, 0, rect.width - sig.width);
+    const y = clamp(at.y, 0, rect.height - sig.height);
     editorStore.updateSignature(id, { x, y });
   }
 
   function onPointerUp() {
     if (movingId) remember(movingId);
     movingId = null;
+    clearSnapGuides();
   }
 
   function remove(id: string) {

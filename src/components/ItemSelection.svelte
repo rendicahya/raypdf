@@ -16,6 +16,13 @@
   } from '../stores/itemSelection';
   import { unionBounds, visualBounds, type Alignment, type ArrangeItem, type Axis } from '../lib/utils/arrange';
   import { MENU_ICONS } from '../lib/utils/menuIcons';
+  import {
+    objectSelectMode,
+    snapGuides,
+    clearSnapGuides,
+    snapDrag,
+    itemsInArea,
+  } from '../stores/objectSelectTool';
   import { tooltip } from '../lib/utils/tooltip';
 
   // Several placed items selected together on one page (Shift-, Ctrl-, or
@@ -57,6 +64,12 @@
     });
   });
 
+  const guides = $derived(
+    $snapGuides && $activeDocument && $snapGuides.docId === $activeDocument.id && $snapGuides.page === pageNumber
+      ? $snapGuides.guides
+      : null,
+  );
+
   const union = $derived(items.length > 0 ? unionBounds(items.map(visualBounds)) : null);
 
   // Everything selected was removed (undo, the item's own ×): nothing left to hold.
@@ -87,18 +100,119 @@
 
   function onDragMove(e: PointerEvent) {
     if (!drag) return;
-    moveSelectionBy(e.clientX - drag.pointerX, e.clientY - drag.pointerY, bounds(), drag.key, drag.start);
+    const dx = e.clientX - drag.pointerX;
+    const dy = e.clientY - drag.pointerY;
+    const b = unionBounds(drag.start.map(visualBounds));
+    const snap = snapDrag(
+      drag.start,
+      { left: b.left + dx, top: b.top + dy, right: b.right + dx, bottom: b.bottom + dy },
+      bounds(),
+    );
+    moveSelectionBy(dx + snap.dx, dy + snap.dy, bounds(), drag.key, drag.start);
   }
 
   function onDragEnd() {
     drag = null;
+    clearSnapGuides();
     window.removeEventListener('pointermove', onDragMove);
     window.removeEventListener('pointerup', onDragEnd);
     window.removeEventListener('pointercancel', onDragEnd);
   }
 
+  // A drag on the page that draws a selection box instead: with Alt held,
+  // whatever's under it, or with Select objects on, from anywhere but an item.
+  function startsMarquee(e: PointerEvent): boolean {
+    if (e.button !== 0) return false;
+    const target = e.target as Element | null;
+    if (!target?.closest || !wrapper?.contains(target)) return false;
+    if (target.closest('input, textarea, select, button, [data-item-selection-bar], [data-resize-handle]')) return false;
+    if (e.altKey) return true;
+    return $objectSelectMode && !itemRefOf(target) && !target.closest('[data-redaction], [data-placed-comment]');
+  }
+
+  const MARQUEE_MIN_SIZE = 3;
+  type Marquee = { x0: number; y0: number; x1: number; y1: number; add: boolean };
+  let marquee = $state<Marquee | null>(null);
+  const marqueeBox = $derived(
+    marquee
+      ? {
+          left: Math.min(marquee.x0, marquee.x1),
+          top: Math.min(marquee.y0, marquee.y1),
+          right: Math.max(marquee.x0, marquee.x1),
+          bottom: Math.max(marquee.y0, marquee.y1),
+        }
+      : null,
+  );
+
+  function marqueePoint(e: PointerEvent) {
+    const rect = wrapper!.getBoundingClientRect();
+    const page = bounds();
+    return {
+      x: Math.min(Math.max(e.clientX - rect.left, 0), page.width),
+      y: Math.min(Math.max(e.clientY - rect.top, 0), page.height),
+    };
+  }
+
+  function beginMarquee(e: PointerEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    const { x, y } = marqueePoint(e);
+    marquee = { x0: x, y0: y, x1: x, y1: y, add: e.shiftKey };
+    window.addEventListener('pointermove', onMarqueeMove);
+    window.addEventListener('pointerup', onMarqueeEnd);
+    window.addEventListener('pointercancel', onMarqueeCancel);
+    window.addEventListener('selectstart', preventDefault);
+  }
+
+  const preventDefault = (e: Event) => e.preventDefault();
+  function swallowClick(e: MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function onMarqueeMove(e: PointerEvent) {
+    if (!marquee) return;
+    const { x, y } = marqueePoint(e);
+    marquee = { ...marquee, x1: x, y1: y };
+  }
+
+  function stopMarquee() {
+    marquee = null;
+    window.removeEventListener('pointermove', onMarqueeMove);
+    window.removeEventListener('pointerup', onMarqueeEnd);
+    window.removeEventListener('pointercancel', onMarqueeCancel);
+    window.removeEventListener('selectstart', preventDefault);
+  }
+
+  function onMarqueeCancel() {
+    stopMarquee();
+  }
+
+  function onMarqueeEnd(e: PointerEvent) {
+    const box = marqueeBox;
+    const add = marquee?.add ?? false;
+    stopMarquee();
+    const doc = $activeDocument;
+    if (!box || !doc) return;
+    if (box.right - box.left < MARQUEE_MIN_SIZE && box.bottom - box.top < MARQUEE_MIN_SIZE) return;
+    // The click that ends the drag isn't a click on whatever it ended over.
+    window.addEventListener('click', swallowClick, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', swallowClick, true), 0);
+    let next = itemsInArea(pageNumber, box);
+    if (add && mine) next = [...mine.items, ...next.filter((ref) => !mine.items.some((i) => sameItem(i, ref)))];
+    clearSingle();
+    const active = document.activeElement as HTMLElement | null;
+    if (active && wrapper?.contains(active)) active.blur();
+    itemSelection.set(next.length > 0 ? { docId: doc.id, page: pageNumber, items: next } : null);
+    e.preventDefault();
+  }
+
   // Capture phase on the page, ahead of each item's own handlers.
   function onPointerDownCapture(e: PointerEvent) {
+    if (startsMarquee(e)) {
+      beginMarquee(e);
+      return;
+    }
     if (isMultiSelectClick(e)) {
       if (e.button !== 0) return;
       e.preventDefault();
@@ -131,6 +245,7 @@
     return () => {
       el.removeEventListener('pointerdown', onPointerDownCapture, true);
       onDragEnd();
+      stopMarquee();
     };
   });
 
@@ -140,6 +255,8 @@
     const target = e.target as Element | null;
     if (target?.closest?.('[data-item-selection-bar], [role="menu"]')) return;
     if (isMultiSelectClick(e)) return;
+    // Shift and a selection box adds to the group.
+    if (e.shiftKey && startsMarquee(e)) return;
     const ref = itemRefOf(target);
     if (ref && mine.items.some((i) => sameItem(i, ref)) && wrapper?.contains(target)) return;
     clearItemSelection();
@@ -196,6 +313,28 @@
 <svelte:window onpointerdowncapture={onWindowPointerDown} onkeydowncapture={onWindowKeydown} />
 
 <span bind:this={anchor} hidden></span>
+
+{#if marqueeBox}
+  <div
+    class="pointer-events-none absolute z-40 border border-blue-500 bg-blue-500/10"
+    style:left="{marqueeBox.left}px"
+    style:top="{marqueeBox.top}px"
+    style:width="{marqueeBox.right - marqueeBox.left}px"
+    style:height="{marqueeBox.bottom - marqueeBox.top}px"
+  ></div>
+{/if}
+
+{#if guides}
+  {#each guides as g, i (i)}
+    <div
+      class="pointer-events-none absolute z-40 bg-pink-500"
+      style:left="{g.axis === 'x' ? g.at - 0.5 : g.from}px"
+      style:top="{g.axis === 'x' ? g.from : g.at - 0.5}px"
+      style:width={g.axis === 'x' ? '1px' : `${g.to - g.from}px`}
+      style:height={g.axis === 'x' ? `${g.to - g.from}px` : '1px'}
+    ></div>
+  {/each}
+{/if}
 
 {#if union}
   {#each items as item (item.kind + item.id)}

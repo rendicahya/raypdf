@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { isMultiSelectClick } from '../stores/itemSelection';
+  import { isMultiSelectClick, ITEM_ATTRS } from '../stores/itemSelection';
+  import { snapItemPosition, clearSnapGuides } from '../stores/objectSelectTool';
+  import type { ItemKind } from '../stores/editorTypes';
   import { tooltip } from '../lib/utils/tooltip';
 
   // A placed item on a page that can be selected, dragged, resized from its
@@ -77,6 +79,11 @@
   }: Props = $props();
 
   const KEYBOARD_MOVE_STEP = 10;
+
+  // Which kind of item this is, for snapping it to the others while it's dragged.
+  const kind = $derived(
+    (Object.entries(ITEM_ATTRS) as [ItemKind, string][]).find(([, a]) => a === `data-${attr}`)?.[0],
+  );
 
   let el: HTMLDivElement;
   let gesture: { kind: 'move' | 'resize'; pointerX: number; pointerY: number; start: Geometry; angle?: number } | null =
@@ -197,9 +204,11 @@
     const dy = e.clientY - gesture.pointerY;
     const page = bounds();
     if (gesture.kind === 'move') {
+      const proposed = { ...start, x: start.x + dx, y: start.y + dy, angle: gesture.angle };
+      const at = kind ? snapItemPosition({ kind, id }, proposed, page) : proposed;
       onChange({
-        x: clamp(start.x + dx, 0, page.width - start.width),
-        y: clamp(start.y + dy, 0, page.height - start.height),
+        x: clamp(at.x, 0, page.width - start.width),
+        y: clamp(at.y, 0, page.height - start.height),
       });
       return;
     }
@@ -304,6 +313,7 @@
   function onPointerUp(e: PointerEvent) {
     if (!gesture) return;
     gesture = null;
+    clearSnapGuides();
     const target = e.target as Element;
     if (target.hasPointerCapture?.(e.pointerId)) target.releasePointerCapture(e.pointerId);
   }

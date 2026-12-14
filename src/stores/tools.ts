@@ -9,6 +9,7 @@ import { pageNumbersToolMode } from './pageNumbersTool';
 import { pageWatermarkToolMode } from './pageWatermarkTool';
 import { shapeToolMode } from './shapeTool';
 import { cropToolMode } from './cropTool';
+import { objectSelectMode } from './objectSelectTool';
 
 /**
  * Every tool's on/off store, by name. Tools are mutually exclusive: turning one
@@ -23,6 +24,7 @@ export const TOOL_MODES = {
   text: textToolMode,
   comment: commentToolMode,
   select: textSelectMode,
+  objects: objectSelectMode,
   screenshot: screenshotToolMode,
   pageNumbers: pageNumbersToolMode,
   watermark: pageWatermarkToolMode,

@@ -80,6 +80,7 @@
     isLineKind,
   } from '../stores/shapeTool';
   import { cropToolMode } from '../stores/cropTool';
+  import { objectSelectMode, snapToObjects } from '../stores/objectSelectTool';
   import CropOverlay from './CropOverlay.svelte';
   import { addImageFile, imageFor, isImageFile, pendingImage, IMAGE_ACCEPT } from '../stores/images';
   import { isDocumentFile } from '../stores/addDocuments';
@@ -525,6 +526,7 @@
       !$screenshotToolMode &&
       !$shapeToolMode &&
       !$cropToolMode &&
+      !$objectSelectMode &&
       !$ocrAreaMode,
   );
 
@@ -586,6 +588,7 @@
       $screenshotToolMode ||
       $shapeToolMode ||
       $cropToolMode ||
+      $objectSelectMode ||
       $ocrAreaMode;
     const otherInteractionInProgress =
       isPanning ||
@@ -1154,6 +1157,7 @@
       !$clickToPlaceMode &&
       !$shapeToolMode &&
       !$cropToolMode &&
+      !$objectSelectMode &&
       !$ocrAreaMode &&
       !textSelectActive &&
       e.target === canvasEl
@@ -1832,6 +1836,11 @@
         disabled: pageItemRefs().length === 0,
         onSelect: selectAllItems,
       },
+      {
+        label: $snapToObjects ? 'Turn off snapping' : 'Turn on snapping',
+        icon: MENU_ICONS.snap,
+        onSelect: () => snapToObjects.update((on) => !on),
+      },
       { label: 'Zoom in', icon: MENU_ICONS.zoomIn, separatorBefore: true, onSelect: editorStore.zoomIn },
       { label: 'Zoom out', icon: MENU_ICONS.zoomOut, onSelect: editorStore.zoomOut },
       {
@@ -1889,13 +1898,14 @@
   <canvas
     bind:this={canvasEl}
     class="rounded-lg shadow-lg active:cursor-grabbing"
-    class:cursor-crosshair={$redactMode || $shapeToolMode}
+    class:cursor-crosshair={$redactMode || $shapeToolMode || $objectSelectMode}
     class:cursor-text={($textToolMode || $commentToolMode) && !$redactMode}
     class:cursor-grab={!$redactMode &&
       !$textToolMode &&
       !$commentToolMode &&
       !$clickToPlaceMode &&
       !$shapeToolMode &&
+      !$objectSelectMode &&
       !textSelectActive}
     onpointerdown={onCanvasClick}
     onpointermove={onCanvasMouseMove}

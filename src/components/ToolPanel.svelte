@@ -4,6 +4,7 @@
   import TextOptions from './toolOptions/TextOptions.svelte';
   import CommentOptions from './toolOptions/CommentOptions.svelte';
   import SelectOptions from './toolOptions/SelectOptions.svelte';
+  import ObjectSelectOptions from './toolOptions/ObjectSelectOptions.svelte';
   import ScreenshotOptions from './toolOptions/ScreenshotOptions.svelte';
   import PageTextOptions from './toolOptions/PageTextOptions.svelte';
   import PageWatermarkOptions from './toolOptions/PageWatermarkOptions.svelte';
@@ -37,6 +38,8 @@
   <CommentOptions onClose={hide} />
 {:else if tool === 'select'}
   <SelectOptions onClose={hide} />
+{:else if tool === 'objects'}
+  <ObjectSelectOptions onClose={hide} />
 {:else if tool === 'screenshot'}
   <ScreenshotOptions onClose={hide} />
 {:else if tool === 'pageNumbers'}
