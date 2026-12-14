@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import PDFViewer from './PDFViewer.svelte';
   import { getCachedPdf } from '../lib/pdf/docCache';
+  import { pageKeysOf } from '../lib/pdf/pageKeys';
   import { getTotalRotation, isPasswordError, type PdfDocument } from '../lib/pdf/loader';
   import UnlockPdf from './UnlockPdf.svelte';
   import { editorStore, activeDocument } from '../stores/editor';
@@ -26,6 +27,11 @@
   let locked = $state(false);
   // Unscaled page sizes, rotated as shown.
   let sizes: { width: number; height: number }[] = $state([]);
+  // The file `pdfDoc` was parsed from, and its page keys (lib/pdf/pageKeys.ts):
+  // the list is keyed by them, so a page that only moved keeps its PDFViewer,
+  // canvas and text layer included, instead of being drawn again.
+  let loadedFile: File | null = $state(null);
+  const pageKeys = $derived(loadedFile ? pageKeysOf(loadedFile, sizes.length) : []);
 
   let listEl: HTMLDivElement;
   let scrollEl: HTMLElement | null = null;
@@ -48,6 +54,7 @@
         });
         const changedFile = loaded !== pdfDoc;
         pdfDoc = loaded;
+        loadedFile = file;
         sizes = loadedSizes;
         error = null;
         locked = false;
@@ -261,15 +268,16 @@
     return () => window.removeEventListener('wheel', onWheel);
   });
 
-  // Mount pages within about a screen of the view.
-  let nearView: Set<number> = $state(new Set());
+  // Mount pages within about a screen of the view, by slot key: a slot
+  // keeps its key when its page moves.
+  let nearView: Set<string> = $state(new Set());
 
-  function trackVisibility(node: HTMLElement, page: number) {
+  function trackVisibility(node: HTMLElement, key: string) {
     const observer = new IntersectionObserver(
       ([entry]) => {
         const next = new Set(nearView);
-        if (entry.isIntersecting) next.add(page);
-        else next.delete(page);
+        if (entry.isIntersecting) next.add(key);
+        else next.delete(key);
         nearView = next;
       },
       { root: node.closest('[data-pdf-scroll-container]'), rootMargin: '100% 50%' },
@@ -278,9 +286,9 @@
     return {
       destroy() {
         observer.disconnect();
-        if (nearView.has(page)) {
+        if (nearView.has(key)) {
           const next = new Set(nearView);
-          next.delete(page);
+          next.delete(key);
           nearView = next;
         }
       },
@@ -302,17 +310,18 @@
 
 <div bind:this={listEl} class="mx-auto flex w-fit flex-col items-center gap-6" onpointerdowncapture={onPointerDownCapture}>
   {#if pdfDoc}
-    {#each sizes as size, i (i)}
+    {#each sizes as size, i (pageKeys[i] ?? String(i + 1))}
       {@const page = i + 1}
+      {@const key = pageKeys[i] ?? String(page)}
       <div
         data-page-slot={page}
         class="relative shrink-0 rounded-lg bg-white shadow-lg"
         style:width="{Math.floor(size.width * scale)}px"
         style:height="{Math.floor(size.height * scale)}px"
-        use:trackVisibility={page}
+        use:trackVisibility={key}
       >
-        {#if nearView.has(page)}
-          <PDFViewer pageNumber={page} {pdfDoc} />
+        {#if nearView.has(key)}
+          <PDFViewer pageNumber={page} {pdfDoc} pageKey={pageKeys[i] ?? ''} />
         {/if}
       </div>
     {/each}

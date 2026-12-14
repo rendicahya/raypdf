@@ -137,7 +137,9 @@
 
   // One page of the document. PDFPages stacks one of these per page (only
   // for pages near the viewport) and owns loading the file.
-  let { pageNumber, pdfDoc }: { pageNumber: number; pdfDoc: PdfDocument } = $props();
+  // `pageKey` (lib/pdf/pageKeys.ts) names the page's look: while it stays the
+  // same, a new file (a reorder, its undo) doesn't draw the page again.
+  let { pageNumber, pdfDoc, pageKey = '' }: { pageNumber: number; pdfDoc: PdfDocument; pageKey?: string } = $props();
 
   let canvasEl: HTMLCanvasElement;
   let wrapperEl: HTMLDivElement;
@@ -378,14 +380,28 @@
   // past the end of the previous parse until the new one has loaded.
   const pageExists = $derived(pageNumber <= pdfDoc.numPages);
 
-  // Re-render the page whenever the zoom level, rotation, or the file changes.
-  // Reads only those values, not the whole $activeDocument, so edits don't
-  // re-render every visible page.
+  // What the canvas and the text layer were last built from. With a page key,
+  // a new file showing the same page (moved by a reorder) is skipped.
+  type Drawn = { doc: PdfDocument; page: number; key: string; scale: number; rotation: number };
+  const isDrawn = (drawn: Drawn | null, scale: number, rotation: number) =>
+    !!drawn &&
+    (pageKey ? drawn.key === pageKey : drawn.doc === pdfDoc && drawn.page === pageNumber) &&
+    drawn.scale === scale &&
+    drawn.rotation === rotation;
+  let canvasDrawn: Drawn | null = null;
+  let textDrawn: Drawn | null = null;
+
+  // Re-render the page whenever the zoom level, rotation, or the page's look
+  // changes. Reads only those values, not the whole $activeDocument, so edits
+  // don't re-render every visible page.
   $effect(() => {
     const scale = renderScale;
     const rotation = viewRotation;
     if (!canvasEl || !pageExists) return;
+    if (isDrawn(canvasDrawn, scale, rotation)) return;
+    canvasDrawn = { doc: pdfDoc, page: pageNumber, key: pageKey, scale, rotation };
     renderPageToCanvas(pdfDoc, pageNumber, canvasEl, scale, rotation).catch((e) => {
+      canvasDrawn = null;
       error = e instanceof Error ? e.message : 'Failed to render PDF';
     });
   });
@@ -406,18 +422,27 @@
     if (!textLayerEl) return;
     if (!pageExists) {
       cancelTextLayer(textLayerEl);
+      textDrawn = null;
       return;
     }
+    if (isDrawn(textDrawn, scale, rotation)) return;
+    textDrawn = { doc: pdfDoc, page: pageNumber, key: pageKey, scale, rotation };
 
     renderTextLayer(pdfDoc, pageNumber, textLayerEl, scale, rotation)
       .then((handle) => {
         if (handle) textLayerVersion++;
       })
       .catch((e) => {
+        textDrawn = null;
         error = e instanceof Error ? e.message : 'Failed to render selectable text';
       });
+  });
 
-    return () => cancelTextLayer(textLayerEl);
+  // Rebuilds cancel the one before them; this stops the last one on unmount.
+  $effect(() => {
+    const el = textLayerEl;
+    if (!el) return;
+    return () => cancelTextLayer(el);
   });
 
   // Find-in-document (SearchBar): every match on this page, boxed from the

@@ -121,6 +121,8 @@ interface PageEdit {
   copiesPage?: number;
   /** Old pages whose shape changes (rotation) — their items are re-derived to stay over the same content. */
   reshapesPages?: number[];
+  /** Old pages whose content changes without changing shape (text added) — they get fresh page keys. */
+  changesPages?: number[];
   /** Adds items for new pages, after the old ones have moved, in the same undo step. */
   addsItems?: (items: PageItems, renderScale: number) => void;
 }
@@ -828,8 +830,8 @@ function createEditorStore() {
     // known the moment the file is swapped in.
     const newPdf = await getCachedPdf(doc.id, file);
     const pageCount = newPdf.numPages;
-    // Pages that only moved keep their thumbnails (PageSidebar).
-    carryPageKeys(doc.file, doc.pageCount, file, pageCount, edit.mapPage, reshaped);
+    // Pages that only moved keep their drawing (PageSidebar, PDFPages).
+    carryPageKeys(doc.file, doc.pageCount, file, pageCount, edit.mapPage, [...reshaped, ...(edit.changesPages ?? [])]);
 
     const remap = async <T extends PageItem>(items: T[]): Promise<T[]> => {
       const result: T[] = [];
@@ -1082,7 +1084,13 @@ function createEditorStore() {
     const doc = currentState().documents.find((d) => d.id === docId);
     if (!doc || doc.file !== basedOn) return false;
     await editPages(
-      { rewrite: async (file) => (await pageOps()).addInvisibleText(file, pages), mapPage: (p) => p, mapCurrent: (p) => p },
+      {
+        rewrite: async (file) => (await pageOps()).addInvisibleText(file, pages),
+        mapPage: (p) => p,
+        mapCurrent: (p) => p,
+        // Same look, but new text: the page's text layer must be built again.
+        changesPages: pages.map((p) => p.page),
+      },
       docId,
     );
     const latest = currentState().documents.find((d) => d.id === docId);
