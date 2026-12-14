@@ -41,6 +41,8 @@
   let compressNoteTimeout: ReturnType<typeof setTimeout> | undefined;
   let showMergeDialog = $state(false);
   let showSaveMenu = $state(false);
+  let saveMenuEl: HTMLElement | undefined = $state();
+  let saveMenuToggleEl: HTMLElement | undefined = $state();
   let showPassword = $state(false);
   let error: string | null = $state(null);
 
@@ -181,6 +183,10 @@
   // Ctrl/Cmd+P prints and Ctrl/Cmd+S saves the PDF with everything added, instead of the browser
   // printing or saving the editor page.
   function onKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && showSaveMenu) {
+      showSaveMenu = false;
+      return;
+    }
     if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
     const key = e.key.toLowerCase();
     if (key === 'p') {
@@ -190,6 +196,16 @@
       e.preventDefault();
       if (!e.repeat) onExportOne();
     }
+  }
+
+  // A press anywhere outside the save menu closes it, the page included. In
+  // the capture phase, since the page's own handlers stop propagation; the
+  // press still goes on to whatever it landed on.
+  function onWindowPointerDown(e: PointerEvent) {
+    if (!showSaveMenu) return;
+    const target = e.target as Node | null;
+    if (target && (saveMenuEl?.contains(target) || saveMenuToggleEl?.contains(target))) return;
+    showSaveMenu = false;
   }
 
   function onExportAll() {
@@ -245,7 +261,7 @@
   </div>
 {/snippet}
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onpointerdowncapture={onWindowPointerDown} />
 
 <div class="relative flex items-center gap-1">
   <div class="flex overflow-hidden rounded-lg">
@@ -276,6 +292,7 @@
       aria-label="More save options"
       aria-haspopup="true"
       aria-expanded={showSaveMenu}
+      bind:this={saveMenuToggleEl}
       class="flex w-7 shrink-0 items-center justify-center border-l border-blue-700/40 bg-blue-600
         text-white transition-colors hover:bg-blue-700"
       onclick={() => (showSaveMenu = !showSaveMenu)}
@@ -316,13 +333,8 @@
   </button>
 
   {#if showSaveMenu}
-    <button
-      type="button"
-      class="fixed inset-0 z-30 cursor-default"
-      aria-label="Close save options"
-      onclick={() => (showSaveMenu = false)}
-    ></button>
     <div
+      bind:this={saveMenuEl}
       role="menu"
       class="absolute right-0 top-full z-40 mt-1 max-h-[calc(100vh-4rem)] w-72 overflow-y-auto rounded-lg border
         border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
@@ -368,7 +380,7 @@
             onExportPageOnly();
           }}
         >
-          {busy.pageOnly ? 'Saving…' : `Save this page only (${$activeDocument?.pageNumber ?? 1})`}
+          {busy.pageOnly ? 'Saving…' : `Save this page only (page ${$activeDocument?.pageNumber ?? 1})`}
         </button>
 
         <button
@@ -412,7 +424,10 @@
           disabled={busy.merge}
           onclick={onOpenMergeDialog}
         >
-          Save all as one PDF
+          <span class="block">{busy.merge ? 'Merging…' : 'Merge all into one PDF'}</span>
+          <span class="block text-xs text-neutral-400">
+            Every open document ({$editorStore.documents.length}) in one file; pick the order first
+          </span>
         </button>
       {/if}
 
