@@ -117,12 +117,13 @@ export async function decodeImage(stream: PDFRawStream): Promise<ImageBitmap | n
     return createImageBitmap(new Blob([stream.contents as BlobPart], { type: 'image/jpeg' }));
   }
 
-  if (filters.length === 1 && filters[0] === 'FlateDecode') {
+  // Deflated, or stored as plain pixels with no filter at all.
+  if (filters.length === 0 || (filters.length === 1 && filters[0] === 'FlateDecode')) {
     // pdf-lib's Flate decoder doesn't undo PNG-style predictors.
     const parms = dict.lookup(name('DecodeParms'));
     if (parms instanceof PDFDict && (numberOf(parms, 'Predictor') ?? 1) > 1) return null;
 
-    const raw = decodePDFRawStream(stream).decode();
+    const raw = filters.length === 0 ? stream.contents : decodePDFRawStream(stream).decode();
     if (raw.length < width * height * components) return null;
     const rgba = new Uint8ClampedArray(width * height * 4);
     for (let i = 0, j = 0; i < width * height; i++, j += components) {
@@ -167,10 +168,20 @@ async function recompressImage(stream: PDFRawStream, settings: ImageSettings): P
   }
 }
 
+function isImage(dict: PDFDict): boolean {
+  const subtype = dict.lookup(name('Subtype'));
+  return subtype instanceof PDFName && subtype.decodeText() === 'Image';
+}
+
+/**
+ * `onProgress` is called with the images re-encoded so far and how many there
+ * are, before the first and after each one, since they take most of the time.
+ */
 export async function compressPdf(
   input: Uint8Array,
   finish?: (pdfDoc: PDFDocument) => void,
   level: CompressionLevel = 'medium',
+  onProgress?: (done: number, total: number) => void,
 ): Promise<CompressResult> {
   const settings = COMPRESSION_LEVELS[level];
   const pdfDoc = await loadEditablePdf(input);
@@ -184,30 +195,37 @@ export async function compressPdf(
     const smask = obj.dict.get(name('SMask'));
     if (smask instanceof PDFRef) softMasks.add(smask);
   }
+  let total = 0;
+  for (const [ref, obj] of context.enumerateIndirectObjects()) {
+    if (obj instanceof PDFRawStream && !obj.transform && !softMasks.has(ref) && isImage(obj.dict)) total++;
+  }
+  let done = 0;
+  onProgress?.(0, total);
 
   for (const [ref, obj] of context.enumerateIndirectObjects()) {
     if (!(obj instanceof PDFRawStream) || obj.transform) continue;
     const { dict } = obj;
-    const subtype = dict.lookup(name('Subtype'));
 
-    if (subtype instanceof PDFName && subtype.decodeText() === 'Image') {
-      if (softMasks.has(ref)) continue;
+    if (isImage(dict) && !softMasks.has(ref)) {
       const jpeg = await recompressImage(obj, settings);
-      if (!jpeg) continue;
-      const replacement = context.stream(jpeg);
-      for (const [key, value] of dict.entries()) {
-        if (key === name('DecodeParms') || key === name('Length')) continue;
-        replacement.dict.set(key, value);
+      onProgress?.(++done, total);
+      if (jpeg) {
+        const replacement = context.stream(jpeg);
+        for (const [key, value] of dict.entries()) {
+          if (key === name('DecodeParms') || key === name('Length')) continue;
+          replacement.dict.set(key, value);
+        }
+        replacement.dict.set(name('Filter'), name('DCTDecode'));
+        replacement.dict.set(name('ColorSpace'), name('DeviceRGB'));
+        replacement.dict.set(name('BitsPerComponent'), PDFNumber.of(8));
+        context.assign(ref, replacement);
+        continue;
       }
-      replacement.dict.set(name('Filter'), name('DCTDecode'));
-      replacement.dict.set(name('ColorSpace'), name('DeviceRGB'));
-      replacement.dict.set(name('BitsPerComponent'), PDFNumber.of(8));
-      context.assign(ref, replacement);
-      continue;
     }
 
-    // Uncompressed streams (content, fonts, and so on). XMP metadata is meant
-    // to stay readable as plain text, so it's skipped.
+    // Uncompressed streams (content, fonts, unfiltered images kept as they
+    // are, and so on), deflated losslessly. XMP metadata is meant to stay
+    // readable as plain text, so it's skipped.
     const type = dict.lookup(name('Type'));
     const isMetadata = type instanceof PDFName && type.decodeText() === 'Metadata';
     if (filterNames(dict).length === 0 && !isMetadata && obj.contents.length >= MIN_DEFLATE_BYTES) {

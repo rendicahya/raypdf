@@ -120,7 +120,17 @@ export async function findMatchBoxes(
   pages: number[],
   scale: number,
   extraRotation: number,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<{ page: number; rects: Box[] }[]> {
+  // Measuring thousands of matches is slow, so the work gives the browser a
+  // frame every so often, letting the progress show and the page respond.
+  let lastYield = performance.now();
+  const breathe = async () => {
+    if (performance.now() - lastYield < 40) return;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    lastYield = performance.now();
+  };
+
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');
   host.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;overflow:hidden;';
@@ -131,7 +141,9 @@ export async function findMatchBoxes(
 
   const marks: { page: number; rects: Box[] }[] = [];
   try {
-    for (const pageNumber of pages) {
+    for (const [i, pageNumber] of pages.entries()) {
+      onProgress?.(i, pages.length);
+      await breathe();
       const page = await doc.getPage(pageNumber);
       const rotation = getTotalRotation(page, extraRotation);
       const viewport = page.getViewport({ scale, rotation });
@@ -140,6 +152,7 @@ export async function findMatchBoxes(
       if (!(await renderTextLayer(doc, pageNumber, layer, scale, extraRotation))) continue;
       const origin = host.getBoundingClientRect();
       for (const range of findInTextLayer(layer, query)) {
+        await breathe();
         const rects = Array.from(range.getClientRects(), (r) => ({
           x: r.left - origin.left,
           y: r.top - origin.top,

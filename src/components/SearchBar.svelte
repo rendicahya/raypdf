@@ -83,6 +83,8 @@
   // Highlight all: every match becomes a highlight markup (in the markup
   // toolbar's color), saved with the PDF, as one undo step.
   let highlighting = $state(false);
+  /** Pages measured so far, shown while Highlight all runs on several pages. */
+  let highlightProgress: { done: number; total: number } | null = $state(null);
   let highlightNote: string | null = $state(null);
   let highlightNoteTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -94,7 +96,9 @@
     try {
       const pdf = await getCachedPdf(doc.id, doc.file);
       const pages = [...new Set(matches.map((m) => m.page))];
-      const marks = await findMatchBoxes(pdf, q, pages, $editorStore.renderScale, doc.rotation);
+      const marks = await findMatchBoxes(pdf, q, pages, $editorStore.renderScale, doc.rotation, (done, total) => {
+        highlightProgress = total > 1 ? { done, total } : null;
+      });
       const added = editorStore.addHighlights(marks, 'highlight', $markupColor);
       highlightNote =
         added === 0 ? 'Already highlighted' : `Highlighted ${added} match${added === 1 ? '' : 'es'}`;
@@ -102,6 +106,7 @@
       highlightNote = 'Could not highlight the matches';
     } finally {
       highlighting = false;
+      highlightProgress = null;
       clearTimeout(highlightNoteTimer);
       highlightNoteTimer = setTimeout(() => (highlightNote = null), 3000);
     }
@@ -131,7 +136,11 @@
   }
 
   const status = $derived.by(() => {
-    if (highlighting) return 'Highlighting…';
+    if (highlighting) {
+      return highlightProgress
+        ? `Highlighting: ${highlightProgress.done + 1} of ${highlightProgress.total} pages`
+        : 'Highlighting…';
+    }
     if (highlightNote) return highlightNote;
     if (!$search.query.trim()) return '';
     if ($search.searching) return 'Searching…';

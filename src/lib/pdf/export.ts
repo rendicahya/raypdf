@@ -577,12 +577,15 @@ export async function exportPagesAsZip(
   doc: PdfDocumentState,
   settings: ExportSettings,
   protection?: SaveProtection,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<Blob> {
   const zip = new JSZip();
 
+  onProgress?.(0, doc.pageCount);
   for (let page = 1; page <= doc.pageCount; page++) {
     const bytes = await exportSignedPdf(documentExportParams(doc, settings, { onlyPages: [page], protection }));
     zip.file(pageOnlyFileName(doc.file.name, page), bytes);
+    onProgress?.(page, doc.pageCount);
   }
 
   return zip.generateAsync({ type: 'blob' });
@@ -604,10 +607,14 @@ export async function exportAllAsZip(
   documents: PdfDocumentState[],
   settings: ExportSettings,
   protection?: SaveProtection,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<BulkExportResult> {
   const zip = new JSZip();
   const skipped: string[] = [];
   const usedNames = new Set<string>();
+  const total = documents.filter((doc) => hasSomethingToExport(doc, settings)).length;
+  let done = 0;
+  onProgress?.(0, total);
 
   for (const doc of documents) {
     if (!hasSomethingToExport(doc, settings)) {
@@ -616,6 +623,7 @@ export async function exportAllAsZip(
     }
 
     const bytes = await exportSignedPdf(documentExportParams(doc, settings, { protection }));
+    onProgress?.(++done, total);
 
     let name = exportFileName(doc.file.name, isSigned(doc));
     if (usedNames.has(name)) {

@@ -46,6 +46,22 @@
   let showPassword = $state(false);
   let error: string | null = $state(null);
 
+  /** What a long save is doing now, shown under the Save button; `fraction` fills its bar. */
+  interface Progress {
+    label: string;
+    fraction: number | null;
+  }
+  let progress: Partial<Record<Action, Progress>> = $state({});
+  const shownProgress = $derived(Object.values(progress).find((p) => p) ?? null);
+
+  /** Reports `done` of `total` steps of `action` (e.g. "Compressing images: 3 of 40"). */
+  function stepProgress(action: Action, label: string, done: number, total: number, after: string) {
+    progress[action] =
+      done < total
+        ? { label: `${label}: ${done + 1} of ${total}`, fraction: total > 0 ? done / total : null }
+        : { label: after, fraction: null };
+  }
+
   /** Runs one save action, marking it busy and showing its error (or `fallback`) if it fails. */
   async function run(action: Action, fallback: string, task: () => Promise<void>) {
     if (busy[action]) return;
@@ -57,6 +73,7 @@
       error = e instanceof Error ? e.message : fallback;
     } finally {
       busy[action] = false;
+      delete progress[action];
     }
   }
 
@@ -81,11 +98,15 @@
     clearTimeout(compressNoteTimeout);
     run('compress', 'Compression failed', async () => {
       const protection = currentSaveProtection();
+      progress.compress = { label: 'Saving your changes…', fraction: null };
+      const exported = await exportDocument(doc);
+      progress.compress = { label: 'Reading the file…', fraction: null };
       // Protected after compressing: an encrypted file can't be rewritten.
       const result = await compressPdf(
-        await exportDocument(doc),
+        exported,
         hasProtection(protection) ? (d) => applyProtection(d, protection) : undefined,
         level,
+        (done, total) => stepProgress('compress', 'Compressing images', done, total, 'Writing the file…'),
       );
       downloadCompressedPdf(result.bytes, doc.file.name);
       editorStore.markDocumentExported(doc.id);
@@ -164,7 +185,10 @@
     if (!doc) return;
     run('pagesZip', 'Export failed', async () => {
       assertSomethingToExport(doc);
-      downloadPagesZip(await exportPagesAsZip(doc, currentExportSettings(), currentSaveProtection()), doc.file.name);
+      const zip = await exportPagesAsZip(doc, currentExportSettings(), currentSaveProtection(), (done, total) =>
+        stepProgress('pagesZip', 'Saving pages', done, total, 'Zipping…'),
+      );
+      downloadPagesZip(zip, doc.file.name);
       editorStore.markDocumentExported(doc.id);
     });
   }
@@ -215,7 +239,9 @@
       return;
     }
     run('all', 'Export failed', async () => {
-      const result = await exportAllAsZip(documents, currentExportSettings(), currentSaveProtection());
+      const result = await exportAllAsZip(documents, currentExportSettings(), currentSaveProtection(), (done, total) =>
+        stepProgress('all', 'Saving documents', done, total, 'Zipping…'),
+      );
       if (result.exportedCount === 0) {
         error = 'Place a signature or draw a redaction on at least one document first.';
         return;
@@ -586,7 +612,26 @@
     </div>
   {/if}
 
-  {#if compressNote && !error}
+  {#if shownProgress && !error && !showSaveMenu}
+    <div
+      role="status"
+      aria-live="polite"
+      class="absolute right-0 top-full z-30 mt-1 w-72 rounded-lg border border-neutral-200 bg-white px-3 py-2
+        text-xs text-neutral-600 shadow dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
+    >
+      <span class="block tabular-nums">{shownProgress.label}</span>
+      <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700">
+        {#if shownProgress.fraction === null}
+          <div class="h-full w-full animate-pulse rounded-full bg-blue-500/60"></div>
+        {:else}
+          <div
+            class="h-full rounded-full bg-blue-500 transition-[width] duration-200"
+            style:width={`${Math.max(4, shownProgress.fraction * 100)}%`}
+          ></div>
+        {/if}
+      </div>
+    </div>
+  {:else if compressNote && !error}
     <div
       role="status"
       class="absolute right-0 top-full z-30 mt-1 flex w-72 items-start gap-2 rounded-lg border border-emerald-200
