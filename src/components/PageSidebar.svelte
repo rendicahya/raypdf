@@ -7,6 +7,8 @@
     pageGridSize,
     PAGE_GRID_MIN_SIZE,
     PAGE_GRID_MAX_SIZE,
+    PAGE_GRID_STEP,
+    stepPageGridSize,
     PAGE_SIDEBAR_MIN_WIDTH,
     PAGE_SIDEBAR_MAX_WIDTH,
     PAGE_SIDEBAR_DEFAULT_WIDTH,
@@ -392,6 +394,29 @@
     menu = { x: e.clientX, y: e.clientY, items };
   }
 
+  // In the grid, Ctrl+wheel (or a touchpad pinch) sizes the thumbnails, a
+  // step per mouse notch, instead of zooming the browser.
+  const GRID_WHEEL_STEP = 50;
+  let gridWheelTotal = 0;
+  let lastGridWheel = 0;
+
+  function onGridWheel(e: WheelEvent) {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    if (e.timeStamp - lastGridWheel > 300) gridWheelTotal = 0;
+    lastGridWheel = e.timeStamp;
+    gridWheelTotal += e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 16 : e.deltaY;
+    if (Math.abs(gridWheelTotal) < GRID_WHEEL_STEP) return;
+    stepPageGridSize(gridWheelTotal < 0 ? 1 : -1);
+    gridWheelTotal = 0;
+  }
+
+  $effect(() => {
+    if (!grid) return;
+    window.addEventListener('wheel', onGridWheel, { passive: false });
+    return () => window.removeEventListener('wheel', onGridWheel);
+  });
+
   function onSidebarKeydown(e: KeyboardEvent) {
     if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
@@ -587,24 +612,42 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l6-6m0 0-6-6m6 6H9a6 6 0 0 0 0 12h3" />
           </svg>
         </button>
-        <label class="ml-2 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5" aria-hidden="true">
-            <rect x="4" y="4" width="7" height="7" rx="1" /><rect x="13" y="4" width="7" height="7" rx="1" />
-            <rect x="4" y="13" width="7" height="7" rx="1" /><rect x="13" y="13" width="7" height="7" rx="1" />
-          </svg>
+        <div class="ml-2 flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
+          <button
+            type="button"
+            class="{actionButtonClass} !h-7 !w-7"
+            aria-label="Smaller thumbnails"
+            use:tooltip={'Smaller thumbnails (Ctrl+−)'}
+            disabled={$pageGridSize <= PAGE_GRID_MIN_SIZE}
+            onclick={() => stepPageGridSize(-1)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5" aria-hidden="true">
+              <rect x="4" y="4" width="7" height="7" rx="1" /><rect x="13" y="4" width="7" height="7" rx="1" />
+              <rect x="4" y="13" width="7" height="7" rx="1" /><rect x="13" y="13" width="7" height="7" rx="1" />
+            </svg>
+          </button>
           <input
             type="range"
             aria-label="Thumbnail size"
             min={PAGE_GRID_MIN_SIZE}
             max={PAGE_GRID_MAX_SIZE}
-            step="20"
+            step={PAGE_GRID_STEP}
             class="w-28 accent-blue-600"
             bind:value={$pageGridSize}
           />
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true">
-            <rect x="4" y="4" width="16" height="16" rx="2" />
-          </svg>
-        </label>
+          <button
+            type="button"
+            class="{actionButtonClass} !h-7 !w-7"
+            aria-label="Bigger thumbnails"
+            use:tooltip={'Bigger thumbnails (Ctrl+=)'}
+            disabled={$pageGridSize >= PAGE_GRID_MAX_SIZE}
+            onclick={() => stepPageGridSize(1)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="2" />
+            </svg>
+          </button>
+        </div>
         <button
           type="button"
           class="ml-3 rounded-lg bg-blue-600 px-3 py-1 text-xs font-medium text-white transition-colors

@@ -14,7 +14,7 @@
   import { markdownExport } from '../stores/markdownExport';
   import { search, openSearch, closeSearch } from '../stores/search';
   import { editorStore, activeDocument, DEFAULT_RENDER_SCALE } from '../stores/editor';
-  import { pageSidebarOpen, pageSidebarWidth, togglePageSidebar, pageGridOpen } from '../stores/layout';
+  import { pageSidebarOpen, pageSidebarWidth, togglePageSidebar, pageGridOpen, pageGridSize, PAGE_GRID_DEFAULT_SIZE, stepPageGridSize } from '../stores/layout';
   import { activeTool, turnOffTools } from '../stores/tools';
   import { ocrAreaMode, stopAreaSelection } from '../stores/ocr';
   import { activePanelTool, imagePropertiesId, shownPanelTool, toolPanelOpen, TOOL_PANEL_WIDTH } from '../stores/toolPanel';
@@ -99,7 +99,11 @@
     // (as Ctrl+wheel does in PDFPages).
     if ((e.ctrlKey || e.metaKey) && !e.altKey && ['=', '+', '-', '0'].includes(e.key)) {
       e.preventDefault();
-      if (e.key === '-') editorStore.zoomOut();
+      // In the page grid they size the thumbnails instead.
+      if ($pageGridOpen) {
+        if (e.key === '0') pageGridSize.set(PAGE_GRID_DEFAULT_SIZE);
+        else stepPageGridSize(e.key === '-' ? -1 : 1);
+      } else if (e.key === '-') editorStore.zoomOut();
       else if (e.key === '0') editorStore.setRenderScale(DEFAULT_RENDER_SCALE);
       else editorStore.zoomIn();
       return;

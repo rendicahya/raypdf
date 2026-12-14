@@ -24,5 +24,16 @@ export const pageGridOpen = writable(false);
 export const PAGE_GRID_MIN_SIZE = 100;
 export const PAGE_GRID_MAX_SIZE = 360;
 
+export const PAGE_GRID_DEFAULT_SIZE = 180;
+export const PAGE_GRID_STEP = 20;
+
 /** Width in CSS pixels of each thumbnail in the page grid. */
-export const pageGridSize = persistedWritable('pageGridSize', 180);
+export const pageGridSize = persistedWritable('pageGridSize', PAGE_GRID_DEFAULT_SIZE);
+
+/** Makes the page grid's thumbnails a step bigger (1) or smaller (-1), within bounds. */
+export function stepPageGridSize(direction: 1 | -1) {
+  pageGridSize.update((size) => {
+    const snapped = Math.round(size / PAGE_GRID_STEP) * PAGE_GRID_STEP;
+    return Math.min(PAGE_GRID_MAX_SIZE, Math.max(PAGE_GRID_MIN_SIZE, snapped + direction * PAGE_GRID_STEP));
+  });
+}
