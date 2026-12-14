@@ -17,6 +17,17 @@
   import { ocrAreaMode, stopAreaSelection } from '../stores/ocr';
   import { activePanelTool, imagePropertiesId, shownPanelTool, toolPanelOpen, TOOL_PANEL_WIDTH } from '../stores/toolPanel';
   import { tooltip } from '../lib/utils/tooltip';
+  import { selectedText, selectionInTextLayer } from '../lib/pdf/selectionText';
+
+  // Ctrl+C on a page's text: one line per paragraph, not per line of the page.
+  function onCopy(e: ClipboardEvent) {
+    const selection = window.getSelection();
+    if (!e.clipboardData || !selectionInTextLayer(selection)) return;
+    const text = selectedText(selection);
+    if (!text) return;
+    e.clipboardData.setData('text/plain', text);
+    e.preventDefault();
+  }
 
   const sidebarShortcutLabel = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘B' : 'Ctrl+B';
 
@@ -138,7 +149,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onGlobalKeydown} />
+<svelte:window onkeydown={onGlobalKeydown} oncopy={onCopy} />
 
 {#if $markdownExport}
   <MarkdownExport initialPages={$markdownExport.pages} />

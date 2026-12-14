@@ -7,6 +7,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { renderPageToCanvas, type PdfDocument } from '../lib/pdf/loader';
   import { renderTextLayer, cancelTextLayer, textItemIndices } from '../lib/pdf/textLayer';
+  import { selectedText as textOfSelection } from '../lib/pdf/selectionText';
   import { selectionFonts, fontLabels } from '../lib/pdf/fontInfo';
   import { PAGE_DRAG_TYPE } from '../lib/pdf/pageOps';
   import { capturePage, copyImageToClipboard, downloadBlob, type CaptureOverlays } from '../lib/pdf/screenshot';
@@ -288,7 +289,7 @@
 
   /** The selection toolbar's Copy: the text stays selected afterwards. */
   async function copySelectedText(): Promise<boolean> {
-    const text = window.getSelection()?.toString() ?? '';
+    const text = textOfSelection(window.getSelection());
     if (!text.trim()) return false;
     try {
       await navigator.clipboard.writeText(text);
@@ -1740,7 +1741,7 @@
     }
 
     // Read now: clicking a menu item clears the page's text selection.
-    const selectedText = hasTextSelection ? (window.getSelection()?.toString() ?? '') : '';
+    const selectedText = hasTextSelection ? textOfSelection(window.getSelection()) : '';
     if (selectedText.trim()) {
       updatePendingHighlight();
       const boxes = pendingHighlight?.boxes ?? [];
