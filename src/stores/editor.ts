@@ -979,9 +979,9 @@ function createEditorStore() {
   }
 
   /**
-   * Swaps document `id`'s ReorderedFile, here and in its undo history, for the
-   * written file. It's the same pages in the same order, so nothing is drawn
-   * again and no undo step is added.
+   * Swaps document `id`'s ReorderedFile for the written file. It's the same
+   * pages in the same order, so nothing is drawn again or parsed, and no undo
+   * step is added; undo history keeps the light ReorderedFile (`unwritten`).
    */
   async function writePendingOrder(id: string) {
     writeTimers.delete(id);
@@ -1000,7 +1000,6 @@ function createEditorStore() {
     // Reordered again (or undone) meanwhile: that change has its own write.
     if (!doc || doc.file !== pending || editsUnderWay.has(id)) return;
     keepPageKeys(pending, file, doc.pageCount);
-    history.replaceFile(id, pending, file);
     update((state) => ({
       ...state,
       documents: state.documents.map((d) => (d.id === id && d.file === pending ? { ...d, file } : d)),

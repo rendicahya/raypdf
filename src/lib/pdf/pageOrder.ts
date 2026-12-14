@@ -21,6 +21,10 @@ export class ReorderedFile extends File {
   readonly order: readonly number[];
   readonly turns: readonly number[];
   #written: Promise<File> | null = null;
+  // The written file, held weakly: the document holds it while it's current.
+  // Undo history keeps only this light ReorderedFile, never a written copy of
+  // every arrangement, and one brought back is written again when needed.
+  #kept: WeakRef<File> | null = null;
 
   constructor(base: File, basePageCount: number, order: readonly number[], turns: readonly number[]) {
     super([base], base.name, { type: base.type || 'application/pdf', lastModified: base.lastModified });
@@ -32,11 +36,21 @@ export class ReorderedFile extends File {
 
   /** The rearranged PDF, written once (a failed write is tried again next time). */
   write(): Promise<File> {
+    const kept = this.#kept?.deref();
+    if (kept) return Promise.resolve(kept);
     if (!this.#written) {
-      this.#written = writeReordered(this.base, this.order, this.turns).catch((e) => {
-        this.#written = null;
-        throw e;
-      });
+      this.#written = writeReordered(this.base, this.order, this.turns).then(
+        (file) => {
+          writtenFrom.set(file, this);
+          this.#kept = new WeakRef(file);
+          this.#written = null;
+          return file;
+        },
+        (e) => {
+          this.#written = null;
+          throw e;
+        },
+      );
     }
     return this.#written;
   }
@@ -51,6 +65,23 @@ export class ReorderedFile extends File {
   }
 }
 
+// Each written file and the arrangement it was written from.
+const writtenFrom = new WeakMap<File, ReorderedFile>();
+
+/**
+ * The arrangement `file` shows: itself if it's a ReorderedFile, the one it was
+ * written from, or null. Through it a written file is still a view of the
+ * original (docCache.ts parses nothing new) and further moves combine with it.
+ */
+export function arrangementOf(file: File): ReorderedFile | null {
+  return file instanceof ReorderedFile ? file : (writtenFrom.get(file) ?? null);
+}
+
+/** `file`, or the light ReorderedFile it was written from: what undo history keeps. */
+export function unwritten(file: File): File {
+  return writtenFrom.get(file) ?? file;
+}
+
 const normalTurn = (angle: number) => ((angle % 360) + 360) % 360;
 
 /**
@@ -60,7 +91,7 @@ const normalTurn = (angle: number) => ((angle % 360) + 360) % 360;
  * left out).
  */
 export function reorderLater(file: File, pageCount: number, order: readonly number[], turns: readonly number[] = []): File {
-  const earlier = file instanceof ReorderedFile ? file : null;
+  const earlier = arrangementOf(file);
   const base = earlier ? earlier.base : file;
   const basePageCount = earlier ? earlier.basePageCount : pageCount;
   const combined = earlier ? order.map((p) => earlier.order[p - 1]) : [...order];

@@ -3,6 +3,7 @@
 // only canUndo/canRedo do, and those are answered on demand from `tick`.
 import { writable } from 'svelte/store';
 import { clamp } from './editorGeometry';
+import { ReorderedFile, unwritten } from '../lib/pdf/pageOrder';
 import type { PdfDocumentState } from './editorTypes';
 
 /** The part of a document that undo/redo tracks: everything the user places or
@@ -37,9 +38,26 @@ const MAX_HISTORY = 50;
 // of a held-down arrow key would each get their own undo step.
 const HISTORY_COALESCE_MS = 600;
 
+// Page edits that rewrite the file (crop, text recognition, inserted pages)
+// leave a whole copy of the PDF in each undo step. Past this many bytes of
+// such copies, the oldest steps are dropped, so editing a large PDF many
+// times can't fill the memory.
+const MAX_HISTORY_BYTES = 512 * 1024 * 1024;
+
+/** The bytes the steps' files hold, besides `current` (each file counted once). */
+function heldBytes(snaps: DocSnapshot[], current: File): number {
+  const files = new Set<File>();
+  for (const snap of snaps) files.add(snap.file instanceof ReorderedFile ? snap.file.base : snap.file);
+  files.delete(current instanceof ReorderedFile ? current.base : current);
+  let total = 0;
+  for (const file of files) total += file.size;
+  return total;
+}
+
 function snapshotOf(doc: PdfDocumentState): DocSnapshot {
   return {
-    file: doc.file,
+    // A written page order is kept as the arrangement it was written from.
+    file: unwritten(doc.file),
     pageCount: doc.pageCount,
     placedSignatures: doc.placedSignatures,
     redactions: doc.redactions,
@@ -92,6 +110,8 @@ export function createHistory() {
       h.past.push(snapshotOf(doc));
       if (h.past.length > MAX_HISTORY) h.past.shift();
       h.future = [];
+      const current = unwritten(doc.file);
+      while (h.past.length > 1 && heldBytes(h.past, current) > MAX_HISTORY_BYTES) h.past.shift();
     }
     lastActionKeys.set(id, { key: actionKey, time: now });
     tick.update((n) => n + 1);
@@ -123,12 +143,5 @@ export function createHistory() {
     return applySnapshot(doc, snap);
   }
 
-  /** Puts `to` in place of `from` in document `id`'s history (the same pages, written out). */
-  function replaceFile(id: string, from: File, to: File) {
-    const h = histories.get(id);
-    if (!h) return;
-    for (const snap of [...h.past, ...h.future]) if (snap.file === from) snap.file = to;
-  }
-
-  return { tick, get, record, clear, clearAll, step, replaceFile };
+  return { tick, get, record, clear, clearAll, step };
 }

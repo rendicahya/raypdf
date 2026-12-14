@@ -1,5 +1,5 @@
 import { loadPdf, isPasswordError, type PdfDocument } from './loader';
-import { ReorderedFile } from './pageOrder';
+import { arrangementOf } from './pageOrder';
 
 interface Entry {
   file: File;
@@ -33,15 +33,18 @@ function release(promise: Promise<PdfDocument>, delay = 0): void {
  * The previous parse is destroyed once replaced, so a large PDF edited many
  * times doesn't keep every old copy in memory. A ReorderedFile (pageOrder.ts)
  * isn't parsed: it's a reordered view of its original's parse, so a reorder
- * and its undo need no parse at all.
+ * and its undo need no parse at all. Nor is the file written from one, which
+ * is the same view.
  */
 export function getCachedPdf(id: string, file: File): Promise<PdfDocument> {
   const entry = cache.get(id);
   if (entry && entry.file === file) return entry.promise;
-  const source = file instanceof ReorderedFile ? file.base : file;
+  const arrangement = arrangementOf(file);
+  const source = arrangement ? arrangement.base : file;
   const parsed = entry && entry.source === source ? entry.parsed : loadPdf(source);
-  const promise =
-    file instanceof ReorderedFile ? parsed.then((doc) => reorderedView(doc, file.order, file.turns)) : parsed;
+  const promise = arrangement
+    ? parsed.then((doc) => reorderedView(doc, arrangement.order, arrangement.turns))
+    : parsed;
   cache.set(id, { file, source, parsed, promise });
   if (entry && entry.parsed !== parsed) release(entry.parsed, RELEASE_DELAY_MS);
   return promise;

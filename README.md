@@ -49,7 +49,7 @@ It is **not** a replacement for PKI-based digital signatures.
 - **Fill in PDF forms**: a PDF's own text fields, checkboxes, radio buttons, and dropdowns can be filled in directly on the page. The values are written into the real fields on export, so the result is still a normal fillable form.
 - **Clickable links**: a PDF's own links work in the editor. Web and email links open in a new tab, and links inside the document go to their page. Hover a link to see where it leads.
 - **Floating toolbar** (icon-only, with instant tooltips; it fades to semi-transparent a few seconds after the pointer leaves, so it hides less of the page):
-  - Undo / Redo (`Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y`)
+  - Undo / Redo (`Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y`). Moving, deleting, duplicating, and rotating pages costs undo almost no memory; edits that rewrite a large file keep up to 512 MB of earlier copies, dropping the oldest steps past that
   - Previous / next page and a page picker (`←` / `→`; `Ctrl+←` / `Ctrl+→` switches documents)
   - Zoom out / in; the zoom percentage opens a menu of common levels (50% to 250%), fit page width, and fit whole page. Ctrl+scroll (or a touchpad pinch) zooms around the pointer, and Ctrl+= / Ctrl+− / Ctrl+0 zoom in, out, and back to 100%, instead of zooming the browser. Pages resize at once and sharpen as soon as the zoom rests, without going blank
   - Rotate left / right
