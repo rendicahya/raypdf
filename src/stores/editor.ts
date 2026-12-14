@@ -37,6 +37,7 @@ import {
   ZOOM_STEP,
 } from './editorGeometry';
 import { createHistory } from './editorHistory';
+import { trackPageEdit } from './pageEdits';
 import { restack, stackOrder, type StackEntry, type StackMove } from '../lib/utils/stacking';
 
 export * from './editorTypes';
@@ -816,7 +817,11 @@ function createEditorStore() {
    * is dropped with it), and the old file stays in the undo history. Edits
    * the document `docId` instead, if given.
    */
-  async function editPages(edit: PageEdit, docId?: string) {
+  function editPages(edit: PageEdit, docId?: string) {
+    return trackPageEdit(() => applyPageEdit(edit, docId));
+  }
+
+  async function applyPageEdit(edit: PageEdit, docId?: string) {
     const doc = docId
       ? currentState().documents.find((d) => d.id === docId)
       : getActiveDocument(currentState());
@@ -927,7 +932,12 @@ function createEditorStore() {
    * Moves several pages (1-indexed) together, keeping their order, to the slot
    * before page `before` (pageCount + 1 for the end), as one undo step.
    */
-  async function movePages(pages: number[], before: number) {
+  function movePages(pages: number[], before: number) {
+    // Counted from the start: the first move also loads pageOps.
+    return trackPageEdit(() => movePagesNow(pages, before));
+  }
+
+  async function movePagesNow(pages: number[], before: number) {
     const doc = getActiveDocument(currentState());
     if (!doc || pages.length === 0) return;
     const ops = await pageOps();

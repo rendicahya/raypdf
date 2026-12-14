@@ -8,6 +8,8 @@
   import Toolbar from './Toolbar.svelte';
   import SearchBar from './SearchBar.svelte';
   import OcrStatus from './OcrStatus.svelte';
+  import PageEditStatus from './PageEditStatus.svelte';
+  import { pageEditPending } from '../stores/pageEdits';
   import MarkdownExport from './MarkdownExport.svelte';
   import { markdownExport } from '../stores/markdownExport';
   import { search, openSearch, closeSearch } from '../stores/search';
@@ -162,11 +164,12 @@
 {#if active}
   <Toolbar />
   {#if $pageGridOpen}
-    <div class="relative flex flex-1 overflow-hidden">
+    <div class="relative flex flex-1 overflow-hidden" class:cursor-progress={$pageEditPending}>
       <PageSidebar grid />
+      <PageEditStatus />
     </div>
   {:else}
-  <div class="relative flex flex-1 overflow-hidden" bind:clientWidth={editorAreaWidth}>
+  <div class="relative flex flex-1 overflow-hidden" class:cursor-progress={$pageEditPending} bind:clientWidth={editorAreaWidth}>
     <PageSidebar />
     <button
       type="button"
@@ -193,6 +196,7 @@
     <div class="relative flex flex-1 flex-col overflow-hidden">
       <SearchBar />
       <OcrStatus />
+      <PageEditStatus />
       <div class="flex-1 overflow-auto px-6 py-8" data-pdf-scroll-container>
         {#key active.id}
           <PDFPages />
