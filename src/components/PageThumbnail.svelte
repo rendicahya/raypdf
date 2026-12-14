@@ -5,6 +5,8 @@
   interface Props {
     pdfDoc: PdfDocument;
     pageNumber: number;
+    /** The page's key (lib/pdf/pageKeys.ts): the same key in a new file means the same look, so no new render. */
+    pageKey: string;
     rotation: number;
     isActive: boolean;
     /** Part of the sidebar's multi-page selection. */
@@ -23,6 +25,7 @@
   let {
     pdfDoc,
     pageNumber,
+    pageKey,
     rotation,
     isActive,
     isSelected,
@@ -58,18 +61,20 @@
     return () => observer.disconnect();
   });
 
-  // What's currently drawn, so scrolling a thumbnail back into view doesn't
-  // render it again unless the page itself changed.
-  let drawn: { doc: PdfDocument; page: number; rotation: number; scale: number } | null = null;
+  // What's currently drawn, so scrolling a thumbnail back into view, or a
+  // page edit that only moved this page, doesn't render it again.
+  let drawn: { doc: PdfDocument; page: number; key: string; rotation: number; scale: number } | null = null;
 
   $effect(() => {
     const doc = pdfDoc;
     const page = pageNumber;
+    const key = pageKey;
     const rot = rotation;
     const s = scale;
     if (!canvasEl || !nearView) return;
-    if (drawn && drawn.doc === doc && drawn.page === page && drawn.rotation === rot && drawn.scale === s) return;
-    drawn = { doc, page, rotation: rot, scale: s };
+    const sameContent = key ? drawn?.key === key : drawn?.doc === doc && drawn?.page === page;
+    if (drawn && sameContent && drawn.rotation === rot && drawn.scale === s) return;
+    drawn = { doc, page, key, rotation: rot, scale: s };
     renderPageToCanvas(doc, page, canvasEl, s, rot)
       .then(() => {
         rendered = true;

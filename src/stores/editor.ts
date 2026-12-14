@@ -1,5 +1,6 @@
 import { writable, derived } from 'svelte/store';
 import { getCachedPdf } from '../lib/pdf/docCache';
+import { carryPageKeys } from '../lib/pdf/pageKeys';
 import { addStoredImage } from './images';
 import { getTotalRotation } from '../lib/pdf/loader';
 import type { OcrPage } from '../lib/pdf/ocr';
@@ -827,6 +828,8 @@ function createEditorStore() {
     // known the moment the file is swapped in.
     const newPdf = await getCachedPdf(doc.id, file);
     const pageCount = newPdf.numPages;
+    // Pages that only moved keep their thumbnails (PageSidebar).
+    carryPageKeys(doc.file, doc.pageCount, file, pageCount, edit.mapPage, reshaped);
 
     const remap = async <T extends PageItem>(items: T[]): Promise<T[]> => {
       const result: T[] = [];

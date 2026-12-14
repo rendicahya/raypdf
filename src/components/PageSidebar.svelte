@@ -14,6 +14,7 @@
   import { currentSaveProtection } from '../stores/exportOptions';
   import { exportDocument } from '../stores/exportDocument';
   import { getCachedPdf } from '../lib/pdf/docCache';
+  import { pageKeysOf } from '../lib/pdf/pageKeys';
   import { getTotalRotation, type PdfDocument } from '../lib/pdf/loader';
   import { PAGE_DRAG_TYPE, orderAfterMove } from '../lib/pdf/pageOps';
   import { downloadSelectedPagesPdf } from '../lib/pdf/export';
@@ -44,21 +45,28 @@
   // file changes. A new file for the same document (pages edited) keeps the old thumbnails on
   // screen until the new one is ready, so the list and its scroll position don't flash away.
   let loadedId: string | null = null;
+  // The file `pdfDoc` was parsed from, for its page keys.
+  let loadedFile: File | null = $state(null);
   $effect(() => {
     const id = docId;
     const file = docFile;
     if (id === null || !file) {
       pdfDoc = null;
+      loadedFile = null;
       loadedId = null;
       return;
     }
     let cancelled = false;
-    if (id !== loadedId) pdfDoc = null;
+    if (id !== loadedId) {
+      pdfDoc = null;
+      loadedFile = null;
+    }
     error = null;
     getCachedPdf(id, file)
       .then((loaded) => {
         if (cancelled) return;
         pdfDoc = loaded;
+        loadedFile = file;
         loadedId = id;
       })
       .catch((e) => {
@@ -74,6 +82,9 @@
   const pageNumbers = $derived(
     Array.from({ length: (pdfDoc as PdfDocument | null)?.numPages ?? 0 }, (_, i) => i + 1),
   );
+  // Each page's key (lib/pdf/pageKeys.ts): the list is keyed by it, so after a
+  // reorder (or its undo) a thumbnail moves with its canvas instead of being drawn again.
+  const pageKeys = $derived(loadedFile ? pageKeysOf(loadedFile, pageNumbers.length) : []);
   const activePageNumber = $derived($activeDocument?.pageNumber ?? 1);
   const activeRotation = $derived($activeDocument?.rotation ?? 0);
 
@@ -718,7 +729,7 @@
       {#if pageError}
         <p class="col-span-full text-xs text-red-600 dark:text-red-400">{pageError}</p>
       {/if}
-      {#each pageNumbers as pageNumber (pageNumber)}
+      {#each pageNumbers as pageNumber, i (pageKeys[i] ?? pageNumber)}
         {@const isActive = pageNumber === activePageNumber}
         <div
           role="listitem"
@@ -741,6 +752,7 @@
           <PageThumbnail
             {pdfDoc}
             {pageNumber}
+            pageKey={pageKeys[i] ?? ''}
             rotation={activeRotation}
             {isActive}
             isSelected={selectedSet.has(pageNumber)}
