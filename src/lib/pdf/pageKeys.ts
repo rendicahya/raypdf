@@ -17,6 +17,11 @@ export function pageKeysOf(file: File, pageCount: number): string[] {
   return keys;
 }
 
+/** Gives `next`, the same pages as `previous` in the same order, `previous`'s keys. */
+export function keepPageKeys(previous: File, next: File, pageCount: number): void {
+  keysByFile.set(next, pageKeysOf(previous, pageCount));
+}
+
 /**
  * Gives `next` (the result of a page edit of `previous`) the keys of the pages
  * it kept: `mapPage` says where each old page went (1-indexed, null if removed),

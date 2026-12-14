@@ -16,7 +16,8 @@
   import { getCachedPdf } from '../lib/pdf/docCache';
   import { pageKeysOf } from '../lib/pdf/pageKeys';
   import { getTotalRotation, type PdfDocument } from '../lib/pdf/loader';
-  import { PAGE_DRAG_TYPE, orderAfterMove } from '../lib/pdf/pageOps';
+  import { PAGE_DRAG_TYPE } from '../lib/pdf/pageOps';
+  import { orderAfterMove } from '../lib/pdf/pageOrder';
   import { downloadSelectedPagesPdf } from '../lib/pdf/export';
   import { downloadPagesAsImages, type PageImageFormat } from '../lib/pdf/pageImages';
   import { tooltip } from '../lib/utils/tooltip';

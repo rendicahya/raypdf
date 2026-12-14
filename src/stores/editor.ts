@@ -1,6 +1,7 @@
 import { writable, derived } from 'svelte/store';
 import { getCachedPdf } from '../lib/pdf/docCache';
-import { carryPageKeys } from '../lib/pdf/pageKeys';
+import { carryPageKeys, keepPageKeys } from '../lib/pdf/pageKeys';
+import { ReorderedFile, orderAfterMove, orderAfterMoveTo, reorderLater } from '../lib/pdf/pageOrder';
 import { addStoredImage } from './images';
 import { getTotalRotation } from '../lib/pdf/loader';
 import type { OcrPage } from '../lib/pdf/ocr';
@@ -821,11 +822,27 @@ function createEditorStore() {
     return trackPageEdit(() => applyPageEdit(edit, docId));
   }
 
+  // Page edits under way, per document: a page order written meanwhile waits
+  // for them (writePendingOrder), so it can't swap the file out from under one.
+  const editsUnderWay = new Map<string, number>();
+
   async function applyPageEdit(edit: PageEdit, docId?: string) {
     const doc = docId
       ? currentState().documents.find((d) => d.id === docId)
       : getActiveDocument(currentState());
     if (!doc) return;
+    editsUnderWay.set(doc.id, (editsUnderWay.get(doc.id) ?? 0) + 1);
+    try {
+      await applyPageEditTo(doc, edit);
+    } finally {
+      const left = (editsUnderWay.get(doc.id) ?? 1) - 1;
+      if (left > 0) editsUnderWay.set(doc.id, left);
+      else editsUnderWay.delete(doc.id);
+      scheduleOrderWrite(doc.id);
+    }
+  }
+
+  async function applyPageEditTo(doc: PdfDocumentState, edit: PageEdit) {
     const { renderScale } = currentState();
 
     const reshaped = new Set(edit.reshapesPages ?? []);
@@ -919,13 +936,7 @@ function createEditorStore() {
       return Promise.resolve();
     }
 
-    const order = Array.from({ length: doc.pageCount }, (_, i) => i + 1);
-    const [moved] = order.splice(from - 1, 1);
-    order.splice(to - 1, 0, moved);
-    const newPageOf = new Map(order.map((original, i) => [original, i + 1]));
-    const mapPage = (page: number) => newPageOf.get(page) ?? page;
-
-    return editPages({ rewrite: async (file) => (await pageOps()).movePdfPage(file, from, to), mapPage, mapCurrent: mapPage });
+    return reorderPages(orderAfterMoveTo(doc.pageCount, from, to));
   }
 
   /**
@@ -933,19 +944,66 @@ function createEditorStore() {
    * before page `before` (pageCount + 1 for the end), as one undo step.
    */
   function movePages(pages: number[], before: number) {
-    // Counted from the start: the first move also loads pageOps.
-    return trackPageEdit(() => movePagesNow(pages, before));
+    const doc = getActiveDocument(currentState());
+    if (!doc || pages.length === 0) return Promise.resolve();
+    return reorderPages(orderAfterMove(doc.pageCount, pages, before));
   }
 
-  async function movePagesNow(pages: number[], before: number) {
-    const doc = getActiveDocument(currentState());
-    if (!doc || pages.length === 0) return;
-    const ops = await pageOps();
-    const order = ops.orderAfterMove(doc.pageCount, pages, before);
-    if (order.every((original, i) => original === i + 1)) return;
+  /**
+   * Puts the active document's pages in `order` (see pageOrder.ts): shown at
+   * once, the file itself is written in the background a little later
+   * (`writePendingOrder`), or sooner if something needs its bytes.
+   */
+  function reorderPages(order: number[]) {
+    if (order.every((original, i) => original === i + 1)) return Promise.resolve();
     const newPageOf = new Map(order.map((original, i) => [original, i + 1]));
     const mapPage = (page: number) => newPageOf.get(page) ?? page;
-    return editPages({ rewrite: (file) => ops.reorderPdfPages(file, order), mapPage, mapCurrent: mapPage });
+    return editPages({ rewrite: async (file) => reorderLater(file, order), mapPage, mapCurrent: mapPage });
+  }
+
+  // How long the page order has to stay put before the file is written.
+  const WRITE_ORDER_DELAY_MS = 2000;
+  const writeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** Writes document `id`'s new page order into its file once it has stayed put for a moment. */
+  function scheduleOrderWrite(id: string) {
+    clearTimeout(writeTimers.get(id));
+    writeTimers.delete(id);
+    const doc = currentState().documents.find((d) => d.id === id);
+    if (!(doc?.file instanceof ReorderedFile)) return;
+    writeTimers.set(
+      id,
+      setTimeout(() => void writePendingOrder(id), WRITE_ORDER_DELAY_MS),
+    );
+  }
+
+  /**
+   * Swaps document `id`'s ReorderedFile, here and in its undo history, for the
+   * written file. It's the same pages in the same order, so nothing is drawn
+   * again and no undo step is added.
+   */
+  async function writePendingOrder(id: string) {
+    writeTimers.delete(id);
+    const find = () => currentState().documents.find((d) => d.id === id);
+    const pending = find()?.file;
+    // A page edit under way schedules this again when it's done.
+    if (!(pending instanceof ReorderedFile) || editsUnderWay.has(id)) return;
+    let file: File;
+    try {
+      file = await pending.write();
+    } catch {
+      // Left as it is: whatever reads the file next tries again and reports it.
+      return;
+    }
+    const doc = find();
+    // Reordered again (or undone) meanwhile: that change has its own write.
+    if (!doc || doc.file !== pending || editsUnderWay.has(id)) return;
+    keepPageKeys(pending, file, doc.pageCount);
+    history.replaceFile(id, pending, file);
+    update((state) => ({
+      ...state,
+      documents: state.documents.map((d) => (d.id === id && d.file === pending ? { ...d, file } : d)),
+    }));
   }
 
   /** Deletes pages (1-indexed) along with everything placed on them, as one undo step. */
@@ -1131,6 +1189,8 @@ function createEditorStore() {
     const restored = history.step(doc, direction);
     if (!restored) return;
     update((state) => ({ ...state, documents: state.documents.map((d) => (d.id === doc.id ? restored : d)) }));
+    // Undo can bring back a page order that isn't written yet.
+    scheduleOrderWrite(doc.id);
   }
 
   const undo = () => stepHistory('undo');

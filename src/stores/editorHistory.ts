@@ -123,5 +123,12 @@ export function createHistory() {
     return applySnapshot(doc, snap);
   }
 
-  return { tick, get, record, clear, clearAll, step };
+  /** Puts `to` in place of `from` in document `id`'s history (the same pages, written out). */
+  function replaceFile(id: string, from: File, to: File) {
+    const h = histories.get(id);
+    if (!h) return;
+    for (const snap of [...h.past, ...h.future]) if (snap.file === from) snap.file = to;
+  }
+
+  return { tick, get, record, clear, clearAll, step, replaceFile };
 }
