@@ -185,14 +185,25 @@
         if (hasTextSelection) updatePendingHighlight();
       });
     }
+    // Escape closes the selection toolbar (dropping the selection) before it
+    // reaches EditorView, so it doesn't also turn the tool off.
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || !pendingHighlight || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pendingHighlight = null;
+      window.getSelection()?.removeAllRanges();
+    }
     document.addEventListener('selectionchange', updateHasTextSelection);
     // Capture phase: overlays stop pointerdown from bubbling to the window.
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('pointerup', onPointerUp, true);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
       document.removeEventListener('selectionchange', updateHasTextSelection);
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('pointerup', onPointerUp, true);
+      window.removeEventListener('keydown', onKeyDown, true);
     };
   });
 

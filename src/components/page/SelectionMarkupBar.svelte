@@ -5,8 +5,8 @@
   import { tooltip } from '../../lib/utils/tooltip';
   import type { MarkupKind } from '../../stores/editor';
 
-  // The toolbar over selected text: the selection's font, highlight /
-  // underline / strikethrough in the chosen color, Comment, and Copy. Its buttons
+  // The toolbar over selected text: the selection's font, Copy, underline /
+  // strikethrough, Comment, then Highlight beside its colors. Its buttons
   // act on pointerdown (and click, for the keyboard), and it never takes
   // focus, so the text selection survives until a button uses it.
 
@@ -44,7 +44,7 @@
   role="toolbar"
   aria-label="Mark up selected text"
   tabindex="-1"
-  class="absolute z-50 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full border
+  class="absolute z-50 flex -translate-x-1/2 select-none items-center gap-0.5 whitespace-nowrap rounded-full border
     border-neutral-200 bg-white px-1.5 py-1 text-xs font-medium text-neutral-700 shadow-lg
     dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
   style:left="{anchor.x}px"
@@ -60,29 +60,35 @@
     </span>
     <span class="mx-1 h-4 w-px shrink-0 bg-neutral-200 dark:bg-neutral-700"></span>
   {/if}
+  <!-- Click only: the bar's pointerdown keeps the selection, and the bar stays. -->
   <button
     type="button"
-    class="flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors hover:bg-neutral-100
-      dark:hover:bg-neutral-800"
-    onpointerdown={(e) => onMarkup(e, 'highlight')}
-    onclick={(e) => onMarkup(e, 'highlight')}
+    aria-label={copied ? 'Copied' : 'Copy text'}
+    use:tooltip={copied ? 'Copied' : 'Copy text (Ctrl+C)'}
+    class="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-neutral-100
+      dark:hover:bg-neutral-800 {copied ? 'text-green-600 dark:text-green-400' : ''}"
+    onclick={copy}
   >
-    <span class="h-3 w-3 rounded-sm border border-black/10" style:background-color={$markupColor}></span>
-    Highlight
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5">
+      <path stroke-linecap="round" stroke-linejoin="round" d={copied ? MENU_ICONS.check : MENU_ICONS.copy} />
+    </svg>
   </button>
+  <!-- A letter showing the effect, as in word processors. -->
   {#each ['underline', 'strikeout'] as const as kind}
     <button
       type="button"
       aria-label={MARKUP_LABELS[kind]}
       use:tooltip={MARKUP_LABELS[kind]}
-      class="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-neutral-100
-        dark:hover:bg-neutral-800"
+      class="flex h-6 w-6 items-center justify-center rounded-full font-serif text-[13px] font-semibold
+        transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800"
       onpointerdown={(e) => onMarkup(e, kind)}
       onclick={(e) => onMarkup(e, kind)}
     >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5">
-        <path stroke-linecap="round" stroke-linejoin="round" d={MENU_ICONS[kind]} />
-      </svg>
+      <span
+        aria-hidden="true"
+        class="decoration-[1.5px] {kind === 'underline' ? 'underline underline-offset-2' : 'line-through'}"
+        >{kind === 'underline' ? 'U' : 'S'}</span
+      >
     </button>
   {/each}
   <button
@@ -98,20 +104,17 @@
       <path stroke-linecap="round" stroke-linejoin="round" d={MENU_ICONS.comment} />
     </svg>
   </button>
-  <!-- Click only: the bar's pointerdown keeps the selection, and the bar stays. -->
+  <span class="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700"></span>
   <button
     type="button"
-    aria-label={copied ? 'Copied' : 'Copy text'}
-    use:tooltip={copied ? 'Copied' : 'Copy text (Ctrl+C)'}
-    class="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-neutral-100
-      dark:hover:bg-neutral-800 {copied ? 'text-green-600 dark:text-green-400' : ''}"
-    onclick={copy}
+    class="flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors hover:bg-neutral-100
+      dark:hover:bg-neutral-800"
+    onpointerdown={(e) => onMarkup(e, 'highlight')}
+    onclick={(e) => onMarkup(e, 'highlight')}
   >
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5">
-      <path stroke-linecap="round" stroke-linejoin="round" d={copied ? MENU_ICONS.check : MENU_ICONS.copy} />
-    </svg>
+    <span class="h-3 w-3 rounded-sm border border-black/10" style:background-color={$markupColor}></span>
+    Highlight
   </button>
-  <span class="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700"></span>
   {#each MARKUP_COLORS as c}
     <button
       type="button"
