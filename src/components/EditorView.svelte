@@ -18,6 +18,10 @@
   import { activePanelTool, imagePropertiesId, shownPanelTool, toolPanelOpen, TOOL_PANEL_WIDTH } from '../stores/toolPanel';
   import { tooltip } from '../lib/utils/tooltip';
   import { selectedText, selectionInTextLayer } from '../lib/pdf/selectionText';
+  import { trackAltKey } from '../stores/objectSelectTool';
+
+  // Holding Alt turns the pointer over the pages into a crosshair (PDFViewer).
+  $effect(() => trackAltKey());
 
   // Ctrl+C on a page's text: one line per paragraph, not per line of the page.
   function onCopy(e: ClipboardEvent) {

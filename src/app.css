@@ -8,6 +8,18 @@ body {
 }
 
 /*
+ * While Alt is held, a drag on a page draws a selection box (ItemSelection's
+ * startsMarquee), so the page shows a crosshair everywhere that drag starts.
+ */
+.alt-marquee,
+.alt-marquee
+  *:not(
+    :is(input, textarea, select, button, [data-item-selection-bar], [data-item-selection-bar] *, [data-resize-handle])
+  ) {
+  cursor: crosshair !important;
+}
+
+/*
  * Minimal port of pdf.js's own .textLayer rules (from pdfjs-dist/web/pdf_viewer.css)
  * for the invisible, selectable text overlay rendered by lib/pdf/textLayer.ts. Renamed
  * to .pdf-text-layer so it can't collide with anything else, and trimmed to just what

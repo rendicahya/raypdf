@@ -13,6 +13,35 @@ import { ITEM_KINDS, ITEM_LISTS, type ItemRef, type PageItem } from './editorTyp
 export const objectSelectMode = writable(false);
 
 /**
+ * Whether Alt is held, so the pages show the crosshair of an Alt-drag
+ * selection box. EditorView keeps it up to date with `trackAltKey`.
+ */
+export const altHeld = writable(false);
+
+function syncAlt(e: KeyboardEvent | PointerEvent) {
+  if (e.altKey !== get(altHeld)) altHeld.set(e.altKey);
+}
+
+function releaseAlt() {
+  if (get(altHeld)) altHeld.set(false);
+}
+
+/** Follows the Alt key into `altHeld`; returns the cleanup. */
+export function trackAltKey(): () => void {
+  window.addEventListener('keydown', syncAlt, true);
+  window.addEventListener('keyup', syncAlt, true);
+  window.addEventListener('pointermove', syncAlt, true);
+  window.addEventListener('blur', releaseAlt);
+  return () => {
+    window.removeEventListener('keydown', syncAlt, true);
+    window.removeEventListener('keyup', syncAlt, true);
+    window.removeEventListener('pointermove', syncAlt, true);
+    window.removeEventListener('blur', releaseAlt);
+    releaseAlt();
+  };
+}
+
+/**
  * Whether a dragged item (or group) snaps to the other items on its page and
  * to the page's edges and centre, showing guide lines while it does.
  */

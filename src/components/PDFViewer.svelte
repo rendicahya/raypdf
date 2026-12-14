@@ -81,7 +81,7 @@
     isLineKind,
   } from '../stores/shapeTool';
   import { cropToolMode } from '../stores/cropTool';
-  import { objectSelectMode, snapToObjects } from '../stores/objectSelectTool';
+  import { altHeld, objectSelectMode, snapToObjects } from '../stores/objectSelectTool';
   import CropOverlay from './CropOverlay.svelte';
   import { addImageFile, imageFor, isImageFile, pendingImage, IMAGE_ACCEPT } from '../stores/images';
   import { isDocumentFile } from '../stores/addDocuments';
@@ -1886,6 +1886,7 @@
   role="region"
   aria-label="Page {pageNumber}. Drop the signature here."
   class="relative mx-auto w-fit"
+  class:alt-marquee={$altHeld}
   class:ring-2={isDragOver}
   class:ring-blue-400={isDragOver}
   ondragover={onDragOver}
