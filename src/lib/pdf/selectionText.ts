@@ -64,6 +64,7 @@ function layerText(layer: HTMLElement, range: Range): string {
       selected: selectedPart(span, range),
     });
   }
+  const words = pageWords(pieces);
   const paragraphs: string[] = [];
   for (const paragraph of groupParagraphs(groupLines(pieces))) {
     let text = '';
@@ -71,12 +72,37 @@ function layerText(layer: HTMLElement, range: Range): string {
       const part = joinPieces(line.pieces.filter((p) => p.selected));
       if (!part) continue;
       if (!text) text = part;
-      else if (/\p{L}-$/u.test(text) && /^\p{Ll}/u.test(part)) text = text.slice(0, -1) + part;
-      else text = `${text.trimEnd()} ${part.trimStart()}`;
+      else if (/\p{L}-$/u.test(text.trimEnd()) && /^\p{L}/u.test(part.trimStart())) {
+        text = joinHyphenated(text.trimEnd(), part.trimStart(), words);
+      } else text = `${text.trimEnd()} ${part.trimStart()}`;
     }
     if (text.trim()) paragraphs.push(text.trim());
   }
   return paragraphs.join('\n');
+}
+
+/** Every word on the page, lowercased, hyphenated words both whole and in parts. */
+function pageWords(pieces: SpanPiece[]): Set<string> {
+  const words = new Set<string>();
+  for (const piece of pieces) {
+    for (const word of piece.text.toLowerCase().match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) ?? []) {
+      words.add(word);
+    }
+  }
+  return words;
+}
+
+/**
+ * Joins a line ending in "word-" to the next line. The hyphen stays (a
+ * compound like "self-aware" keeps it), unless the page itself writes the
+ * word without one elsewhere and never with one, which shows the hyphen only
+ * broke the word at the line end.
+ */
+function joinHyphenated(text: string, next: string, words: Set<string>): string {
+  const head = (text.match(/[\p{L}\p{N}]+-$/u)?.[0] ?? '').slice(0, -1).toLowerCase();
+  const tail = (next.match(/^[\p{L}\p{N}]+/u)?.[0] ?? '').toLowerCase();
+  const broken = head && tail && words.has(head + tail) && !words.has(`${head}-${tail}`);
+  return broken ? text.slice(0, -1) + next : text + next;
 }
 
 /** A span's box as if the page weren't turned, in pixels from the layer's corner. */
