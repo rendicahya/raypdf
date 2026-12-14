@@ -40,8 +40,8 @@ export function getCachedPdf(id: string, file: File): Promise<PdfDocument> {
   if (entry && entry.file === file) return entry.promise;
   const source = file instanceof ReorderedFile ? file.base : file;
   const parsed = entry && entry.source === source ? entry.parsed : loadPdf(source);
-  const order = file instanceof ReorderedFile ? file.order : null;
-  const promise = order ? parsed.then((doc) => reorderedView(doc, order)) : parsed;
+  const promise =
+    file instanceof ReorderedFile ? parsed.then((doc) => reorderedView(doc, file.order, file.turns)) : parsed;
   cache.set(id, { file, source, parsed, promise });
   if (entry && entry.parsed !== parsed) release(entry.parsed, RELEASE_DELAY_MS);
   return promise;
@@ -73,25 +73,46 @@ function forward<T extends object>(target: T, overrides: Record<PropertyKey, unk
 }
 
 /**
- * `doc` with its pages in the order `order` (1-indexed page numbers of `doc`):
- * page n is `doc`'s page order[n - 1], and says it's page n.
+ * `doc` rearranged (see ReorderedFile): page n is `doc`'s page order[n - 1],
+ * turned a further turns[n - 1] degrees, and says it's page n.
  */
-function reorderedView(doc: PdfDocument, order: readonly number[]): PdfDocument {
-  const viewIndex = new Map(order.map((original, i) => [original - 1, i]));
+function reorderedView(doc: PdfDocument, order: readonly number[], turns: readonly number[]): PdfDocument {
+  // Where each original page went first (a link to a deleted page goes nowhere).
+  const viewIndex = new Map<number, number>();
+  order.forEach((original, i) => {
+    if (!viewIndex.has(original - 1)) viewIndex.set(original - 1, i);
+  });
   const pages = new Map<number, Promise<unknown>>();
   type GetPage = PdfDocument['getPage'];
   type GetPageIndex = PdfDocument['getPageIndex'];
+  type Page = Awaited<ReturnType<GetPage>>;
   const getPage = ((n: number) => {
+    if (!Number.isInteger(n) || n < 1 || n > order.length) {
+      return Promise.reject(new Error('Invalid page request.'));
+    }
     let page = pages.get(n);
     if (!page) {
-      page = doc
-        .getPage(order[n - 1] ?? n)
-        .then((p) => forward(p, { pageNumber: n, _pageIndex: n - 1 }));
+      page = doc.getPage(order[n - 1]).then((p) => {
+        const overrides: Record<PropertyKey, unknown> = { pageNumber: n, _pageIndex: n - 1 };
+        const turn = turns[n - 1] ?? 0;
+        if (turn) {
+          const rotate = (p.rotate + turn) % 360;
+          overrides.rotate = rotate;
+          // pdf.js defaults the viewport's rotation to its own `rotate`.
+          type ViewportParams = NonNullable<Parameters<Page['getViewport']>[0]> & { scale: number };
+          overrides.getViewport = (params: ViewportParams) => p.getViewport({ ...params, rotation: params.rotation ?? rotate });
+        }
+        return forward(p, overrides);
+      });
       pages.set(n, page);
     }
     return page;
   }) as GetPage;
   const getPageIndex = ((ref: Parameters<GetPageIndex>[0]) =>
-    doc.getPageIndex(ref).then((i) => viewIndex.get(i) ?? i)) as GetPageIndex;
-  return forward(doc, { getPage, getPageIndex });
+    doc.getPageIndex(ref).then((i) => {
+      const at = viewIndex.get(i);
+      if (at === undefined) throw new Error('That page was deleted.');
+      return at;
+    })) as GetPageIndex;
+  return forward(doc, { getPage, getPageIndex, numPages: order.length });
 }

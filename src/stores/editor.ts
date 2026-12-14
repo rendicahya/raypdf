@@ -114,7 +114,8 @@ function updateActiveDocument(
 
 /** A page-level edit of the active document — see editPages. */
 interface PageEdit {
-  rewrite: (file: File) => Promise<File>;
+  /** The edited file, from the current one and its page count. */
+  rewrite: (file: File, pageCount: number) => Promise<File>;
   /** Where each old page ends up (1-indexed), or null if it was removed. */
   mapPage: (page: number) => number | null;
   /** The page to show afterwards, given the one being viewed and the new page count. */
@@ -847,7 +848,7 @@ function createEditorStore() {
 
     const reshaped = new Set(edit.reshapesPages ?? []);
     const oldPdf = reshaped.size > 0 ? await getCachedPdf(doc.id, doc.file) : null;
-    const file = await edit.rewrite(doc.file);
+    const file = await edit.rewrite(doc.file, doc.pageCount);
     // Parsed up front (and cached for the viewer), so the new page count is
     // known the moment the file is swapped in.
     const newPdf = await getCachedPdf(doc.id, file);
@@ -958,7 +959,7 @@ function createEditorStore() {
     if (order.every((original, i) => original === i + 1)) return Promise.resolve();
     const newPageOf = new Map(order.map((original, i) => [original, i + 1]));
     const mapPage = (page: number) => newPageOf.get(page) ?? page;
-    return editPages({ rewrite: async (file) => reorderLater(file, order), mapPage, mapCurrent: mapPage });
+    return editPages({ rewrite: async (file, count) => reorderLater(file, count, order), mapPage, mapCurrent: mapPage });
   }
 
   // How long the page order has to stay put before the file is written.
@@ -1006,12 +1007,19 @@ function createEditorStore() {
     }));
   }
 
-  /** Deletes pages (1-indexed) along with everything placed on them, as one undo step. */
+  /**
+   * Deletes pages (1-indexed) along with everything placed on them, as one
+   * undo step. Shown at once; the file is written later, like a reorder.
+   */
   function deletePages(pages: number[]) {
     const removed = new Set(pages);
-    const removedBefore = (p: number) => pages.filter((d) => d < p).length;
+    const removedBefore = (p: number) => [...removed].filter((d) => d < p).length;
     return editPages({
-      rewrite: async (file) => (await pageOps()).deletePdfPages(file, pages),
+      rewrite: async (file, count) => {
+        const kept = Array.from({ length: count }, (_, i) => i + 1).filter((p) => !removed.has(p));
+        if (kept.length === 0) throw new Error("A PDF needs at least one page, so these can't all be deleted.");
+        return reorderLater(file, count, kept);
+      },
       mapPage: (p) => (removed.has(p) ? null : p - removedBefore(p)),
       // A deleted current page gives way to the nearest page before it (or the first one left).
       mapCurrent: (p) => p - removedBefore(p) - (removed.has(p) ? 1 : 0),
@@ -1022,10 +1030,17 @@ function createEditorStore() {
     return deletePages([page]);
   }
 
-  /** Inserts a copy of a page (1-indexed), with everything placed on it, right after it — and shows the copy. */
+  /**
+   * Inserts a copy of a page (1-indexed), with everything placed on it, right
+   * after it, and shows the copy. Shown at once; the file is written later.
+   */
   function duplicatePage(page: number) {
     return editPages({
-      rewrite: async (file) => (await pageOps()).duplicatePdfPage(file, page),
+      rewrite: async (file, count) => {
+        const order = Array.from({ length: count }, (_, i) => i + 1);
+        order.splice(page, 0, page);
+        return reorderLater(file, count, order);
+      },
       mapPage: (p) => (p > page ? p + 1 : p),
       mapCurrent: () => page + 1,
       copiesPage: page,
@@ -1085,11 +1100,16 @@ function createEditorStore() {
 
   /**
    * Rotates pages (1-indexed) by `delta` degrees, saved into the file —
-   * unlike rotateLeft/rotateRight, which turn the whole document.
+   * unlike rotateLeft/rotateRight, which turn the whole document. Shown at
+   * once; the file is written later, like a reorder.
    */
   function rotatePages(pages: number[], delta: number) {
+    const turned = new Set(pages);
     return editPages({
-      rewrite: async (file) => (await pageOps()).rotatePdfPages(file, pages, delta),
+      rewrite: async (file, count) => {
+        const order = Array.from({ length: count }, (_, i) => i + 1);
+        return reorderLater(file, count, order, order.map((p) => (turned.has(p) ? delta : 0)));
+      },
       mapPage: (p) => p,
       mapCurrent: (p) => p,
       reshapesPages: pages,

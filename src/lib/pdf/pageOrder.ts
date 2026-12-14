@@ -1,30 +1,39 @@
 /**
- * Reordering pages without waiting for the file to be rewritten. A reorder
- * gives the document a `ReorderedFile`: the original file's bytes plus the new
- * page order. The viewer shows it at once through a reordered view of the
- * original's pdf.js document (docCache.ts), and the reordered PDF is written
- * in a worker, either when the editor store gets to it (a few seconds after
- * the last reorder, `writePendingOrder`) or as soon as something reads the
+ * Moving, deleting, duplicating, and rotating pages without waiting for the
+ * file to be rewritten. Such an edit gives the document a `ReorderedFile`: the
+ * original file's bytes plus the new page list (which original page goes
+ * where, left out if deleted, repeated if duplicated, and how far each is
+ * turned). The viewer shows it at once through a rearranged view of the
+ * original's pdf.js document (docCache.ts), and the new PDF is written in a
+ * worker, either when the editor store gets to it (a few seconds after the
+ * last such edit, `writePendingOrder`) or as soon as something reads the
  * file's bytes (export, another page edit), which then simply waits for it.
- * Nothing here needs pdf-lib, so the first reorder doesn't load it.
+ * Nothing here needs pdf-lib, so the first edit doesn't load it.
  */
 
-/** A file whose pages are `base`'s in the order `order` (1-indexed original page numbers). */
+/**
+ * A file whose page i + 1 is `base`'s page `order[i]` (1-indexed), turned
+ * clockwise by `turns[i]` degrees (a multiple of 90) on top of its own rotation.
+ */
 export class ReorderedFile extends File {
   readonly base: File;
+  readonly basePageCount: number;
   readonly order: readonly number[];
+  readonly turns: readonly number[];
   #written: Promise<File> | null = null;
 
-  constructor(base: File, order: readonly number[]) {
+  constructor(base: File, basePageCount: number, order: readonly number[], turns: readonly number[]) {
     super([base], base.name, { type: base.type || 'application/pdf', lastModified: base.lastModified });
     this.base = base;
+    this.basePageCount = basePageCount;
     this.order = order;
+    this.turns = turns;
   }
 
-  /** The reordered PDF, written once (a failed write is tried again next time). */
+  /** The rearranged PDF, written once (a failed write is tried again next time). */
   write(): Promise<File> {
     if (!this.#written) {
-      this.#written = writeReordered(this.base, this.order).catch((e) => {
+      this.#written = writeReordered(this.base, this.order, this.turns).catch((e) => {
         this.#written = null;
         throw e;
       });
@@ -42,13 +51,25 @@ export class ReorderedFile extends File {
   }
 }
 
-/** `file` with its pages in the order `order` (1-indexed page numbers of `file`), written later. */
-export function reorderLater(file: File, order: readonly number[]): File {
-  const base = file instanceof ReorderedFile ? file.base : file;
-  const combined = file instanceof ReorderedFile ? order.map((p) => file.order[p - 1]) : [...order];
-  // Back in the original order: the original file is exactly that.
-  if (combined.every((p, i) => p === i + 1)) return base;
-  return new ReorderedFile(base, combined);
+const normalTurn = (angle: number) => ((angle % 360) + 360) % 360;
+
+/**
+ * `file` (with `pageCount` pages) rearranged, written later: page i + 1 is
+ * `file`'s page `order[i]` (1-indexed; pages can be left out or repeated),
+ * turned clockwise by a further `turns[i]` degrees (a multiple of 90; none if
+ * left out).
+ */
+export function reorderLater(file: File, pageCount: number, order: readonly number[], turns: readonly number[] = []): File {
+  const earlier = file instanceof ReorderedFile ? file : null;
+  const base = earlier ? earlier.base : file;
+  const basePageCount = earlier ? earlier.basePageCount : pageCount;
+  const combined = earlier ? order.map((p) => earlier.order[p - 1]) : [...order];
+  const combinedTurns = order.map((p, i) => normalTurn((earlier?.turns[p - 1] ?? 0) + (turns[i] ?? 0)));
+  // Back to every page in its place, unturned: the original file is exactly that.
+  const unchanged =
+    combined.length === basePageCount && combined.every((p, i) => p === i + 1) && combinedTurns.every((t) => t === 0);
+  if (unchanged) return base;
+  return new ReorderedFile(base, basePageCount, combined, combinedTurns);
 }
 
 /**
@@ -103,7 +124,11 @@ function reorderWorker(): Worker | null {
   return worker;
 }
 
-async function reorderedBytes(base: File, order: readonly number[]): Promise<ArrayBuffer | Uint8Array> {
+async function reorderedBytes(
+  base: File,
+  order: readonly number[],
+  turns: readonly number[],
+): Promise<ArrayBuffer | Uint8Array> {
   const target = reorderWorker();
   if (target) {
     const bytes = await base.arrayBuffer();
@@ -111,17 +136,17 @@ async function reorderedBytes(base: File, order: readonly number[]): Promise<Arr
       return await new Promise<ArrayBuffer>((resolve, reject) => {
         const id = nextRequest++;
         requests.set(id, { resolve, reject });
-        target.postMessage({ id, bytes, order: [...order] }, [bytes]);
+        target.postMessage({ id, bytes, order: [...order], turns: [...turns] }, [bytes]);
       });
     } catch (e) {
       if (!workerBroken) throw e;
     }
   }
   const { reorderBytes } = await import('./reorderBytes');
-  return reorderBytes(await base.arrayBuffer(), [...order]);
+  return reorderBytes(await base.arrayBuffer(), [...order], [...turns]);
 }
 
-async function writeReordered(base: File, order: readonly number[]): Promise<File> {
-  const bytes = await reorderedBytes(base, order);
+async function writeReordered(base: File, order: readonly number[], turns: readonly number[]): Promise<File> {
+  const bytes = await reorderedBytes(base, order, turns);
   return new File([bytes as BlobPart], base.name, { type: 'application/pdf', lastModified: base.lastModified });
 }

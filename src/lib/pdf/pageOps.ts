@@ -21,8 +21,8 @@ import type { OcrPage } from './ocr';
 import { markEditableItems } from './editableItems';
 
 /**
- * Page-level edits — move, delete, duplicate, insert a blank page, rotate or
- * crop pages. Each returns a rewritten copy of the file; the editor store swaps it
+ * Page-level edits: insert a blank page or other PDFs, crop pages, add
+ * recognized text. Each returns a rewritten copy of the file; the editor store swaps it
  * in (keeping the old one for undo) so rendering, thumbnails, and export all
  * keep working on plain page numbers. Pages are edited within the same
  * document rather than copied into a fresh one, so everything else in the
@@ -39,29 +39,8 @@ async function editPdf(file: File, edit: (pdfDoc: PDFDocument) => void | Promise
   return new File([bytes], file.name, { type: 'application/pdf', lastModified: file.lastModified });
 }
 
-// Moving pages doesn't rewrite the file here: see pageOrder.ts.
-
-/** Removes the given pages (1-indexed). At least one page must be left. */
-export function deletePdfPages(file: File, pages: number[]): Promise<File> {
-  return editPdf(file, (pdfDoc) => {
-    const unique = [...new Set(pages)];
-    if (unique.length >= pdfDoc.getPageCount()) {
-      throw new Error("A PDF needs at least one page, so these can't all be deleted.");
-    }
-    // Highest first, so removing one doesn't shift the indexes still to go.
-    for (const page of unique.sort((a, b) => b - a)) pdfDoc.removePage(page - 1);
-  });
-}
-
-/** Inserts a copy of page `page` (1-indexed) right after it. */
-export function duplicatePdfPage(file: File, page: number): Promise<File> {
-  return editPdf(file, async (pdfDoc) => {
-    // Copied from a second parse of the same bytes: copyPages expects a separate source document.
-    const source = await loadEditablePdf(await file.arrayBuffer(), { updateMetadata: false });
-    const [copy] = await pdfDoc.copyPages(source, [page - 1]);
-    pdfDoc.insertPage(page, copy);
-  });
-}
+// Moving, deleting, duplicating, and rotating pages don't rewrite the file
+// here: see pageOrder.ts and reorderBytes.ts.
 
 /** Inserts a blank page after page `after` (1-indexed), the same size and orientation as that page. */
 export function insertBlankPdfPage(file: File, after: number): Promise<File> {
@@ -291,15 +270,4 @@ function joinFormFields(target: PDFDocument, source: PDFDocument, pages: PDFPage
   for (const [key, font] of sourceFonts.entries()) {
     if (!fonts.has(key)) fonts.set(key, copier.copy(font));
   }
-}
-
-/** Rotates the given pages (1-indexed) by `delta` degrees (a multiple of 90), saved into the file itself. */
-export function rotatePdfPages(file: File, pages: number[], delta: number): Promise<File> {
-  return editPdf(file, (pdfDoc) => {
-    for (const page of new Set(pages)) {
-      const target = pdfDoc.getPage(page - 1);
-      const angle = (((target.getRotation().angle + delta) % 360) + 360) % 360;
-      target.setRotation(degrees(angle));
-    }
-  });
 }
