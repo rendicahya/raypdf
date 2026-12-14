@@ -51,7 +51,7 @@ It is **not** a replacement for PKI-based digital signatures.
 - **Floating toolbar** (icon-only, with instant tooltips; it fades to semi-transparent a few seconds after the pointer leaves, so it hides less of the page):
   - Undo / Redo (`Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y`)
   - Previous / next page and a page picker (`←` / `→`; `Ctrl+←` / `Ctrl+→` switches documents)
-  - Zoom out / in; the zoom percentage opens a menu of common levels (50% to 250%), fit page width, and fit whole page. Ctrl+scroll (or a touchpad pinch) zooms around the pointer, and Ctrl+= / Ctrl+− / Ctrl+0 zoom in, out, and back to 100%, instead of zooming the browser
+  - Zoom out / in; the zoom percentage opens a menu of common levels (50% to 250%), fit page width, and fit whole page. Ctrl+scroll (or a touchpad pinch) zooms around the pointer, and Ctrl+= / Ctrl+− / Ctrl+0 zoom in, out, and back to 100%, instead of zooming the browser. Pages resize at once and sharpen as soon as the zoom rests, without going blank
   - Rotate left / right
   - Tools, in one row: Move, Select, Select objects, Recognize text, Add Text, Comment, Watermark, Signature, Shapes, Add image, Redact, Page numbers, Crop, and Screenshot (`Esc` returns to Move):
     - **Move**: drag placed items around; drag the page background to pan. Resting the pointer on text switches to text selection, which stays on while the pointer moves over text and turns back into the hand once it leaves.

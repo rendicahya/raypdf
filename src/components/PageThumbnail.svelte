@@ -74,9 +74,12 @@
     if (!canvasEl || !nearView) return;
     const sameContent = key ? drawn?.key === key : drawn?.doc === doc && drawn?.page === page;
     if (drawn && sameContent && drawn.rotation === rot && drawn.scale === s) return;
+    // A new size only: the thumbnail's CSS stretches the old drawing until the new one is ready.
+    const resized = !!drawn && sameContent && drawn.rotation === rot && rendered;
     drawn = { doc, page, key, rotation: rot, scale: s };
-    renderPageToCanvas(doc, page, canvasEl, s, rot)
-      .then(() => {
+    renderPageToCanvas(doc, page, canvasEl, s, rot, { buffered: resized })
+      .then((done) => {
+        if (!done) return;
         rendered = true;
         error = false;
         pageSize = { width: canvasEl.width / s, height: canvasEl.height / s };

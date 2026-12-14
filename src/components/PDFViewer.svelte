@@ -6,7 +6,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { renderPageToCanvas, type PdfDocument } from '../lib/pdf/loader';
-  import { renderTextLayer, cancelTextLayer, textItemIndices } from '../lib/pdf/textLayer';
+  import { renderTextLayer, rescaleTextLayer, cancelTextLayer, textItemIndices } from '../lib/pdf/textLayer';
   import { selectedText as textOfSelection } from '../lib/pdf/selectionText';
   import { selectionFonts, fontLabels } from '../lib/pdf/fontInfo';
   import { PAGE_DRAG_TYPE } from '../lib/pdf/pageOps';
@@ -388,8 +388,40 @@
     (pageKey ? drawn.key === pageKey : drawn.doc === pdfDoc && drawn.page === pageNumber) &&
     drawn.scale === scale &&
     drawn.rotation === rotation;
+  // Whether only the zoom differs from what was drawn: the same page, the same way up.
+  const onlyZoomed = (drawn: Drawn | null, rotation: number): drawn is Drawn =>
+    isDrawn(drawn, drawn?.scale ?? NaN, rotation);
   let canvasDrawn: Drawn | null = null;
   let textDrawn: Drawn | null = null;
+
+  // A zoom shows the drawing on the canvas stretched to the new size at once
+  // (its CSS size), and draws it again, sharp, once the zoom has rested this
+  // long, so stepping through zoom levels doesn't start a render for each.
+  const ZOOM_SETTLE_MS = 150;
+  let zoomTimer: ReturnType<typeof setTimeout> | undefined;
+  // The scale the canvas's current drawing was made at.
+  let bitmapScale = 0;
+
+  /** Sizes the canvas on screen for the current zoom: its own size when its drawing matches, else stretched. */
+  function fitCanvas(scale: number) {
+    const stretch = bitmapScale > 0 && bitmapScale !== scale ? scale / bitmapScale : 1;
+    canvasEl.style.width = stretch === 1 ? '' : `${canvasEl.width * stretch}px`;
+    canvasEl.style.height = stretch === 1 ? '' : `${canvasEl.height * stretch}px`;
+  }
+
+  function drawCanvas(scale: number, rotation: number, buffered: boolean) {
+    const canvas = canvasEl;
+    renderPageToCanvas(pdfDoc, pageNumber, canvas, scale, rotation, { buffered })
+      .then((drawn) => {
+        if (!drawn || canvas !== canvasEl) return;
+        bitmapScale = scale;
+        fitCanvas(renderScale);
+      })
+      .catch((e) => {
+        canvasDrawn = null;
+        error = e instanceof Error ? e.message : 'Failed to render PDF';
+      });
+  }
 
   // Re-render the page whenever the zoom level, rotation, or the page's look
   // changes. Reads only those values, not the whole $activeDocument, so edits
@@ -399,11 +431,24 @@
     const rotation = viewRotation;
     if (!canvasEl || !pageExists) return;
     if (isDrawn(canvasDrawn, scale, rotation)) return;
+    clearTimeout(zoomTimer);
+    const zoomed = onlyZoomed(canvasDrawn, rotation) && bitmapScale > 0;
     canvasDrawn = { doc: pdfDoc, page: pageNumber, key: pageKey, scale, rotation };
-    renderPageToCanvas(pdfDoc, pageNumber, canvasEl, scale, rotation).catch((e) => {
-      canvasDrawn = null;
-      error = e instanceof Error ? e.message : 'Failed to render PDF';
-    });
+    if (zoomed) {
+      fitCanvas(scale);
+      zoomTimer = setTimeout(() => drawCanvas(scale, rotation, true), ZOOM_SETTLE_MS);
+    } else {
+      // Something else to show: drawn straight onto the canvas at its own size.
+      bitmapScale = 0;
+      fitCanvas(scale);
+      drawCanvas(scale, rotation, false);
+    }
+  });
+
+  let textRefitTimer: ReturnType<typeof setTimeout> | undefined;
+  onMount(() => () => {
+    clearTimeout(zoomTimer);
+    clearTimeout(textRefitTimer);
   });
 
   // The selectable text overlay (see lib/pdf/textLayer.ts) is always built
@@ -426,7 +471,17 @@
       return;
     }
     if (isDrawn(textDrawn, scale, rotation)) return;
+    clearTimeout(textRefitTimer);
+    const zoomed = onlyZoomed(textDrawn, rotation);
     textDrawn = { doc: pdfDoc, page: pageNumber, key: pageKey, scale, rotation };
+
+    // A zoom rescales the spans already there, and measures them again once it rests.
+    const layer = textLayerEl;
+    if (zoomed && rescaleTextLayer(layer, scale)) {
+      untrack(() => textLayerVersion++);
+      textRefitTimer = setTimeout(() => rescaleTextLayer(layer, scale, true), ZOOM_SETTLE_MS);
+      return;
+    }
 
     renderTextLayer(pdfDoc, pageNumber, textLayerEl, scale, rotation)
       .then((handle) => {

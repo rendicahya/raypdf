@@ -41,6 +41,7 @@ export async function renderTextLayer(
   extraRotation = 0,
 ): Promise<TextLayerHandle | null> {
   pendingRenders.get(container)?.layer?.cancel();
+  finished.delete(container);
   const myClaim: RenderClaim = {};
   pendingRenders.set(container, myClaim);
 
@@ -70,7 +71,27 @@ export async function renderTextLayer(
 
   if (!current) return null; // superseded while rendering
   layer.textDivs.forEach((span, index) => itemIndices.set(span, index));
+  finished.set(container, { layer, page, rotation });
   return { cancel: () => layer.cancel() };
+}
+
+// The finished layer in each container, so a zoom can rescale its spans
+// instead of building them again.
+const finished = new WeakMap<HTMLDivElement, { layer: TextLayer; page: PdfPage; rotation: number }>();
+type PdfPage = Awaited<ReturnType<PdfDocument['getPage']>>;
+
+/**
+ * Shows a finished text layer at a new zoom at once: its spans are placed by
+ * `--scale-factor`, so only that changes. With `refit`, each span's width is
+ * also measured again at the new size (pdf.js's own update, a little slower).
+ * False when the container holds no finished layer to rescale.
+ */
+export function rescaleTextLayer(container: HTMLDivElement, scale: number, refit = false): boolean {
+  const built = finished.get(container);
+  if (!built || pendingRenders.has(container)) return false;
+  container.style.setProperty('--scale-factor', String(scale));
+  if (refit) built.layer.update({ viewport: built.page.getViewport({ scale, rotation: built.rotation }) });
+  return true;
 }
 
 // Each span's place among the page's text content items (those with a `str`,
@@ -97,5 +118,6 @@ export function textItemIndices(container: HTMLElement, range: Range): number[] 
 export function cancelTextLayer(container: HTMLDivElement): void {
   pendingRenders.get(container)?.layer?.cancel();
   pendingRenders.delete(container);
+  finished.delete(container);
   container.replaceChildren();
 }

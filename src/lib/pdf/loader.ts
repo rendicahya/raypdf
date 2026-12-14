@@ -58,29 +58,39 @@ const pendingRenders = new WeakMap<HTMLCanvasElement, RenderClaim>();
 
 type PdfPage = Awaited<ReturnType<PdfDocument['getPage']>>;
 
+/**
+ * Draws a page onto `canvas`, sized to the page at `scale`. Resolves true once
+ * it's drawn, false if a newer render on the same canvas took over.
+ *
+ * With `buffered`, the page is drawn on a canvas of its own and copied over in
+ * one step at the end, so the old drawing stays on screen meanwhile (a zoom
+ * shows it stretched until the sharp one is ready) instead of a blank canvas.
+ */
 export async function renderPageToCanvas(
   doc: PdfDocument,
   pageNumber: number,
   canvas: HTMLCanvasElement,
   scale = 1.5,
   extraRotation = 0,
-): Promise<void> {
+  { buffered = false }: { buffered?: boolean } = {},
+): Promise<boolean> {
   pendingRenders.get(canvas)?.task?.cancel();
   const myClaim: RenderClaim = {};
   pendingRenders.set(canvas, myClaim);
 
   const page = await doc.getPage(pageNumber);
-  if (pendingRenders.get(canvas) !== myClaim) return; // superseded while awaiting
+  if (pendingRenders.get(canvas) !== myClaim) return false; // superseded while awaiting
 
   const rotation = getTotalRotation(page, extraRotation);
   const viewport = page.getViewport({ scale, rotation });
-  const context = canvas.getContext('2d');
+  const target = buffered ? document.createElement('canvas') : canvas;
+  const context = target.getContext('2d');
   if (!context) throw new Error('Canvas 2D context unavailable');
 
-  canvas.width = viewport.width;
-  canvas.height = viewport.height;
+  target.width = viewport.width;
+  target.height = viewport.height;
 
-  const renderTask = page.render({ canvas, canvasContext: context, viewport });
+  const renderTask = page.render({ canvas: target, canvasContext: context, viewport });
   myClaim.task = renderTask;
   try {
     await renderTask.promise;
@@ -88,7 +98,16 @@ export async function renderPageToCanvas(
     // A render cancelled by a newer one isn't a real failure — the newer
     // render will finish and draw the correct frame.
     if (!(e instanceof Error) || e.name !== 'RenderingCancelledException') throw e;
+    return false;
   } finally {
     if (pendingRenders.get(canvas) === myClaim) pendingRenders.delete(canvas);
   }
+  if (buffered) {
+    // Resizing clears the canvas; drawing right after, in the same task, means no blank frame.
+    canvas.width = target.width;
+    canvas.height = target.height;
+    canvas.getContext('2d')?.drawImage(target, 0, 0);
+    target.width = 0; // frees its memory now rather than at garbage collection
+  }
+  return true;
 }
