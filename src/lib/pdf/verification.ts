@@ -5,11 +5,13 @@
  * standard Keywords field at export time, and read back on the Verify page.
  * It confirms provenance (this file was exported by RayPDF, with this
  * document id, at this time) but not that the pages haven't been edited
- * since — a full guarantee of that is what the future invisible watermark
- * (see Roadmap in README.md) is for.
+ * since. The invisible watermark in each signature (lib/watermark/invisible.ts)
+ * holds the start of the same id, its tag, so the Verify page can also tell
+ * whether a signature was made for this document.
  */
 
 import type { PDFDocument } from '@cantoo/pdf-lib';
+import { documentTag } from '../watermark/invisible';
 
 export interface VerificationRecord {
   v: 1;
@@ -20,7 +22,35 @@ export interface VerificationRecord {
   signedAt: string;
   /** The visible watermark's custom text, if any was set. */
   watermarkText?: string;
+  /**
+   * Tags (documentTag) of the ids this document had in earlier saves, and of
+   * documents combined into it: its signatures may carry any of them, as a
+   * document gets a new id each time it's opened.
+   */
+  earlierTags?: string[];
 }
+
+/** Every tag a signature belonging to this document may carry. */
+export function knownTags(record: VerificationRecord): string[] {
+  const earlier = Array.isArray(record.earlierTags) ? record.earlierTags.filter((t) => typeof t === 'string') : [];
+  return [...new Set([documentTag(record.documentId), ...earlier])];
+}
+
+/**
+ * Notes in `target`'s record that pages of `source` were copied into it. A
+ * target without a record gets one from the source's; the next save replaces
+ * it, keeping the tags.
+ */
+export function carryEarlierTags(target: PDFDocument, source: PDFDocument): void {
+  const from = extractVerificationRecord(source);
+  if (!from) return;
+  const { v: _, ...into } = extractVerificationRecord(target) ?? from;
+  embedVerificationRecord(target, {
+    ...into,
+    earlierTags: [...new Set([...(into.earlierTags ?? []), ...knownTags(from)])],
+  });
+}
+
 
 const MARKER_PREFIX = 'raypdf-verify:v1:';
 // Files exported before the app was renamed from Signy carry this prefix
@@ -48,18 +78,17 @@ export function embedVerificationRecord(pdfDoc: PDFDocument, record: Omit<Verifi
 }
 
 /**
- * Reads a verification record back out of a PDF, if present. Searches with a
- * regex rather than assuming a specific Keywords separator, since pdf-lib
- * (and other tools that may have touched the file since) don't guarantee one.
+ * Reads a verification record back out of a PDF, if present (and its metadata
+ * can be read). Searches with a regex rather than assuming a specific Keywords
+ * separator, since pdf-lib (and other tools that may have touched the file
+ * since) don't guarantee one.
  */
 export function extractVerificationRecord(pdfDoc: PDFDocument): VerificationRecord | null {
-  const keywords = pdfDoc.getKeywords();
-  if (!keywords) return null;
-
-  const match = keywords.match(new RegExp(`(?:${MARKER_PREFIX}|${LEGACY_MARKER_PREFIX})([A-Za-z0-9_-]+)`));
-  if (!match) return null;
-
   try {
+    const keywords = pdfDoc.getKeywords();
+    const match = keywords?.match(new RegExp(`(?:${MARKER_PREFIX}|${LEGACY_MARKER_PREFIX})([A-Za-z0-9_-]+)`));
+    if (!match) return null;
+
     const record = JSON.parse(fromBase64Url(match[1])) as VerificationRecord;
     if (record.v !== 1 || typeof record.documentId !== 'string' || typeof record.signedAt !== 'string') return null;
     return record;

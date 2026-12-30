@@ -95,6 +95,12 @@ It is **not** a replacement for PKI-based digital signatures.
 - Live preview on the signature in both the sidebar and the page.
 - Flattened into the signature image at export. Preferences persist across sessions.
 
+### Invisible watermark (on the signature)
+
+- Every signature saved with RayPDF also carries a watermark you can't see, hidden in the background of its image: the start of the document's ID and the time it was saved, to the minute (not the signer's name). There's nothing to set up. **Verify it** reads it back.
+- It stays with the signature image when the PDF is compressed, merged, or split, and when the image is lifted out into another file. Heavily compressed or shrunk photos of a signature can lose it, and so does an image whose background is cleaned to white, a screenshot, or a printed and scanned page. A signature image made from one that already carries the mark can't be marked again reliably.
+- The scheme is open, so it isn't proof: someone determined can remove a mark, or write one.
+
 ### Import from Markdown
 
 - Add a `.md` or `.markdown` file anywhere you can add a PDF. It's converted to an A4 PDF in the browser and opens as a normal document, ready to sign, mark up, or save.
@@ -117,7 +123,9 @@ It is **not** a replacement for PKI-based digital signatures.
 
 ### Verify
 
-- Pick one or more PDFs with **Verify it** on the front page to read each one's RayPDF record back, showing whether and when it was exported by RayPDF. You can switch to signing the same files from there. This confirms provenance, not that the pages are unchanged since. That's what the planned invisible watermark is for.
+- Pick one or more PDFs with **Verify it** on the front page to read each one's RayPDF record back, showing whether and when it was exported by RayPDF. You can switch to signing the same files from there.
+- It also reads the invisible watermark in the signatures and says, page by page, whether each was made for this document, for an earlier save of it (or a document combined into it in RayPDF), or for **another document**, which gets a warning: the signature may have been copied. This works without the record too, if another tool removed it. Files combined with another tool also show the warning, since their signatures do come from different documents.
+- This shows where a file and its signatures come from, not that the pages are unchanged since.
 
 ### Offline (PWA)
 
@@ -125,7 +133,7 @@ It is **not** a replacement for PKI-based digital signatures.
 
 ## Roadmap
 
-- **Invisible watermark**: DWT/DCT-based payload (signer, document ID, timestamp, signature ID), implemented as a replaceable module independent of the visible watermark.
+- Reading the invisible watermark from a screenshot of a signature (the search exists in `lib/watermark/invisible.ts`, not used by the app yet).
 - Snapping placed items to page edges.
 - Signature background removal.
 - Automated tests (coordinate mapping in `lib/pdf/export.ts`, zoom rescaling in `stores/editor.ts`).
@@ -151,6 +159,6 @@ Project guidelines (product vision, principles, UX rules, code structure, and wo
 - `src/components/`: UI (`PDFViewer`, `PageSidebar`, `FloatingControls`, `SignaturePanel`, `ExportButton`, `DocumentTabs`, `VerifyResults`, …)
 - `src/stores/`: app state (`editor.ts` holds documents, placements, and undo history; one small store per tool)
 - `src/lib/pdf/`: loading, rendering, export, compression, Word and Markdown conversion, redaction, page operations, form filling, screenshots, text recognition, verification
-- `src/lib/watermark/`: visible watermark layout and rendering
+- `src/lib/watermark/`: the signature's visible watermark (layout and rendering) and invisible one
 - `src/lib/signature/`: signature storage, sizing, and drawn or typed signatures
 - `src/lib/utils/`: persistence, file validation, tooltip and other Svelte actions

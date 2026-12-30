@@ -1,4 +1,5 @@
-import { PDFDocument, degrees, type PDFPage } from '@cantoo/pdf-lib';
+import { degrees, type PDFPage } from '@cantoo/pdf-lib';
+import { loadEditablePdf } from './loadEditable';
 
 /**
  * Writes a PDF with its pages rearranged: `order[i]` is the original number
@@ -12,8 +13,7 @@ export async function reorderBytes(
   order: number[],
   turns: number[] = [],
 ): Promise<Uint8Array> {
-  // As loadEditablePdf does: the empty password opens permission-only encryption.
-  const load = () => PDFDocument.load(bytes, { updateMetadata: false, password: '' });
+  const load = () => loadEditablePdf(bytes, { updateMetadata: false });
   const pdfDoc = await load();
   const pages = pdfDoc.getPages();
   if (order.length === 0) throw new Error('A PDF needs at least one page.');

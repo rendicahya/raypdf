@@ -31,6 +31,7 @@
         'Double-click a placed signature to change it.',
         'Choose the watermark text, add the date and time, and set its position, color, size, and opacity.',
         'Save the watermark texts you use often and reuse them in one click.',
+        'A second, invisible watermark ties each signature to its document.',
       ],
       illustration: 'A signature copied from Contract.pdf into Invoice.pdf still shows Contract.pdf in its watermark',
       paths: ['M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z', 'M9 13c1-2 2-2 3 0s2 2 3 0'],
@@ -178,8 +179,9 @@
       kind: 'verify',
       title: 'Verify',
       description:
-        'Every PDF saved with RayPDF carries a small record in its metadata. Pick a PDF with Verify it, below the upload area, to see when it was saved and which watermark its signature used.',
+        "Every PDF saved with RayPDF carries a small record, and every signature in it an invisible watermark. Pick a PDF with Verify it, below the upload area, to see when it was saved and whether its signatures were made for that document.",
       points: [
+        'Get a warning when a signature was made for another document.',
         'Check several PDFs at once.',
         'This shows where a file came from. It does not prove the pages are unchanged since.',
       ],

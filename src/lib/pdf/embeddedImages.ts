@@ -186,9 +186,14 @@ function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
   );
 }
 
+/** The picture on a canvas, at its stored resolution. */
+export async function imageCanvas(page: PDFPageProxy, image: PaintedImage): Promise<HTMLCanvasElement> {
+  return imageToCanvas(await decodedImage(page, image));
+}
+
 /** The picture as a PNG, at its stored resolution (for copying, which only takes PNG). */
 export async function imagePng(page: PDFPageProxy, image: PaintedImage): Promise<Blob> {
-  return canvasToPng(imageToCanvas(await decodedImage(page, image)));
+  return canvasToPng(await imageCanvas(page, image));
 }
 
 // The image streams a page uses, by stored size, to tie pdf.js's decoded

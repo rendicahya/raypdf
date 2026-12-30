@@ -1,10 +1,10 @@
 /**
  * Invisible watermark: hides a small payload (which document a signature was
  * protected for, and when) in the signature image itself, so it can be read
- * back from a saved PDF or a screenshot. Independent of the visible
- * watermark, and of everything else in the app: pixels in, pixels out.
- *
- * PROTOTYPE: nothing in the app uses it yet.
+ * back from a saved PDF. Independent of the visible watermark, and of
+ * everything else in the app: pixels in, pixels out. Export hides it
+ * (protect.ts) and the Verify page reads it (lib/pdf/signatureMarks.ts);
+ * findInvisible, which looks for it in a screenshot, isn't used by the app yet.
  *
  * How it works. The image is divided into a grid of nearly square blocks,
  * whatever its size in pixels, and each block's paper (not its ink) carries a
@@ -193,6 +193,9 @@ const wave = (frequency: number, t: number) => Math.cos(Math.PI * frequency * t)
  */
 export const DEFAULT_STRENGTH = 4;
 
+/** At least this many grains of dither across a block. */
+const DITHER_CELLS = 16;
+
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
 /** Returns the image with the payload hidden in it. */
@@ -208,6 +211,11 @@ export function embedInvisible(image: Pixels, payload: InvisiblePayload, strengt
     signs.push(PATTERNS.map((_, p) => chipSign(block, p) * (p < PILOTS ? 1 : coded[chipBit(block, p)] ? 1 : -1)));
   }
   const gain = strength / 2 / Math.sqrt(PATTERNS.length);
+  const used = PATTERNS.length;
+  const across = waves(width, 0, width / columns, columns, 0, used);
+  const down = waves(height, 0, height / rows, rows, 1, used);
+  // The dither's grain: coarser in a large image, where fine grain would only make the file bigger.
+  const grain = Math.max(1, Math.floor(height / rows / DITHER_CELLS));
 
   for (let y = 0; y < height; y++) {
     const v = ((y + 0.5) / height) * rows;
@@ -217,14 +225,12 @@ export function embedInvisible(image: Pixels, payload: InvisiblePayload, strengt
       const column = Math.min(columns - 1, Math.floor(u));
       const chips = signs[row * columns + column];
       let sum = 0;
-      for (let p = 0; p < PATTERNS.length; p++) {
-        sum += chips[p] * wave(PATTERNS[p][0], u - column) * wave(PATTERNS[p][1], v - row);
-      }
+      for (let p = 0; p < used; p++) sum += chips[p] * across[x * used + p] * down[y * used + p];
       // Fades in from the edges, so the tint has no outline.
       const edge = Math.min(u, columns - u, v, rows - v) / 0.75;
       const darker = clamp(strength / 2 + sum * gain * 1.4, 0, strength) * Math.min(1, edge);
       // Fractions are dithered (a fixed pattern), not rounded away.
-      const level = Math.floor(darker + (scramble(x, y) % 1024) / 1024);
+      const level = Math.floor(darker + (scramble(Math.floor(x / grain), Math.floor(y / grain)) % 1024) / 1024);
       if (level === 0) continue;
       const i = (y * width + x) * 4;
       const alpha = data[i + 3];
@@ -258,18 +264,39 @@ function luminance(image: Pixels): Float32Array {
 /** How far below the paper's brightness a pixel counts as ink. */
 const INK_DEPTH = 14;
 
-/** 1 for paper, 0 for ink and the pixels beside it (soft edges, JPEG ringing). */
-function paperMask(light: Float32Array, width: number, height: number): Uint8Array {
+/** The paper's brightness in part of an image: the upper quartile, as a signature is mostly paper. */
+function paperLevel(light: Float32Array, width: number, x0: number, x1: number, y0: number, y1: number): number {
   const histogram = new Uint32Array(256);
-  for (const l of light) histogram[Math.min(255, Math.round(l))]++;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) histogram[Math.min(255, Math.round(light[y * width + x]))]++;
+  }
+  const quarter = (x1 - x0) * (y1 - y0) * 0.25;
   let seen = 0;
   let paper = 255;
-  // The upper quartile: a signature is mostly paper.
-  for (; paper > 0 && seen < light.length * 0.25; paper--) seen += histogram[paper];
+  for (; paper > 0 && seen < quarter; paper--) seen += histogram[paper];
+  return paper;
+}
+
+/**
+ * 1 for paper, 0 for ink and the pixels beside it (soft edges, JPEG ringing).
+ * The paper's brightness is worked out for each of `parts` areas across and
+ * down, so a photo's uneven light isn't taken for ink.
+ */
+function paperMask(light: Float32Array, width: number, height: number, parts: Grid = { columns: 1, rows: 1 }): Uint8Array {
+  const columnAt = (x: number) => Math.min(parts.columns - 1, Math.floor((x * parts.columns) / width));
+  const levels: number[] = [];
+  for (let row = 0; row < parts.rows; row++) {
+    for (let column = 0; column < parts.columns; column++) {
+      const [x0, x1] = [column, column + 1].map((c) => Math.round((c * width) / parts.columns));
+      const [y0, y1] = [row, row + 1].map((r) => Math.round((r * height) / parts.rows));
+      levels.push(paperLevel(light, width, x0, x1, y0, y1));
+    }
+  }
   const mask = new Uint8Array(light.length).fill(1);
   for (let y = 0; y < height; y++) {
+    const row = Math.min(parts.rows - 1, Math.floor((y * parts.rows) / height)) * parts.columns;
     for (let x = 0; x < width; x++) {
-      if (light[y * width + x] >= paper - INK_DEPTH) continue;
+      if (light[y * width + x] >= levels[row + columnAt(x)] - INK_DEPTH) continue;
       for (let yy = Math.max(0, y - 1); yy <= Math.min(height - 1, y + 1); yy++) {
         for (let xx = Math.max(0, x - 1); xx <= Math.min(width - 1, x + 1); xx++) mask[yy * width + xx] = 0;
       }
@@ -393,8 +420,16 @@ function readAt(
 export function readInvisible(image: Pixels): Reading {
   const light = luminance(image);
   const { width, height } = image;
-  return readAt(light, paperMask(light, width, height), width, height, { x: 0, y: 0, width, height }, gridFor(width, height));
+  const grid = gridFor(width, height);
+  const mask = paperMask(light, width, height, grid);
+  const read = (pilotsOnly: boolean) => readAt(light, mask, width, height, { x: 0, y: 0, width, height }, grid, pilotsOnly);
+  // Most pictures carry no mark, which the pilots alone show.
+  const pilots = read(true);
+  return pilots.pilotScore < MIN_WHOLE_PILOT_SCORE ? pilots : read(false);
 }
+
+/** The pilots' score a whole image needs: far above chance in one fixed place, far below a real mark's. */
+const MIN_WHOLE_PILOT_SCORE = 3;
 
 export interface FoundMark {
   payload: InvisiblePayload;

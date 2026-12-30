@@ -37,6 +37,7 @@
       a: [
         'RayPDF writes details such as your name, the document name, and the date into the signature image itself. If someone copies the signature out of the PDF, those details come with it, so it is harder to reuse on another document unnoticed.',
         'You choose the text, position, size, and opacity in the Signature panel.',
+        "There is also a second watermark you can't see, holding part of the document's ID and the time it was saved. If the signature turns up in another PDF, Verify it can tell that it was made for a different document. It is a strong hint rather than proof: someone determined can remove it.",
       ],
     },
     {

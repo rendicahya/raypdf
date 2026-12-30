@@ -1,17 +1,8 @@
-import { PDFDocument } from '@cantoo/pdf-lib';
+import type { PDFDocument } from '@cantoo/pdf-lib';
+import { loadEditablePdf } from './loadEditable';
 import { loadPdf } from './loader';
 
-type LoadOptions = NonNullable<Parameters<typeof PDFDocument.load>[1]>;
-
-/**
- * Loads a PDF for editing with pdf-lib. A file that opens without a password
- * but has its permissions locked (copying, printing, …) is still encrypted,
- * and pdf-lib refuses to edit it; the empty password decrypts it, so it can
- * be edited and is saved without the lock. Ignored for unencrypted files.
- */
-export function loadEditablePdf(bytes: ArrayBuffer | Uint8Array, options: LoadOptions = {}): Promise<PDFDocument> {
-  return PDFDocument.load(bytes, { ...options, password: '' });
-}
+export { loadEditablePdf };
 
 /**
  * Returns a copy of a password-protected PDF that opens without one. pdf.js
@@ -25,7 +16,7 @@ export async function unlockPdf(file: File, password: string): Promise<File> {
 
   let unlocked: File;
   try {
-    const pdfDoc = await PDFDocument.load(await file.arrayBuffer(), { password, updateMetadata: false });
+    const pdfDoc = await loadEditablePdf(await file.arrayBuffer(), { password, updateMetadata: false });
     const bytes = await pdfDoc.save({ updateFieldAppearances: false });
     unlocked = new File([bytes as BlobPart], file.name, { type: 'application/pdf', lastModified: file.lastModified });
     const reopened = await loadPdf(unlocked);

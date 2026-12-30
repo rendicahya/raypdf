@@ -4,9 +4,10 @@ import { loadPdf, getTotalRotation, type PdfDocument } from './loader';
 import { fillFormFields, type FormValues } from './forms';
 import { stripEmbeddedScripts } from './sanitize';
 import { applyRedactions } from './redact';
-import { applyVisibleWatermark, type WatermarkOptions } from '../watermark/visible';
+import type { WatermarkOptions } from '../watermark/visible';
+import { protectSignature } from '../watermark/protect';
 import { drawTextBox, embedTextFont, hexToRgb } from './textRender';
-import { embedVerificationRecord } from './verification';
+import { carryEarlierTags, embedVerificationRecord, extractVerificationRecord, knownTags } from './verification';
 import { embedHighlightAnnotations } from './highlight';
 import { drawPageLabels, type PageNumberSettings } from './pageNumbers';
 import { headerFooterDate, pageLabels, type HeaderFooterSettings } from './headerFooter';
@@ -174,6 +175,7 @@ function signatureDrawer(
   pdfjsDoc: PdfDocument,
   signatureFor: SignatureLookup,
   watermark: WatermarkOptions | undefined,
+  mark: { documentId: string; signedAt: Date },
   renderScale: number,
   rotation: number,
 ): (placement: PlacedSignature) => Promise<void> {
@@ -186,8 +188,8 @@ function signatureDrawer(
     if (!signatureBlob) return;
     let pngImage = embedded.get(signatureBlob);
     if (!pngImage) {
-      const watermarkedBlob = await applyVisibleWatermark(signatureBlob, watermark);
-      pngImage = await pdfDoc.embedPng(await blobToBytes(watermarkedBlob));
+      const protectedBlob = await protectSignature(signatureBlob, watermark, mark);
+      pngImage = await pdfDoc.embedPng(await blobToBytes(protectedBlob));
       embedded.set(signatureBlob, pngImage);
     }
 
@@ -327,6 +329,7 @@ async function exportWithPdfjs(params: ExportParams, pdfjsDoc: PdfDocument): Pro
 
   const pdfBytes = await blobToBytes(pdfFile);
   const pdfDoc = await loadEditablePdf(pdfBytes);
+  const signedAt = new Date();
   // Without it, records kept from an earlier save go too, so the file is plainly flat.
   const recorder = keepEditable ? new EditableItemRecorder(pdfDoc, renderScale) : undefined;
   if (!keepEditable) removeEditableItems(pdfDoc);
@@ -342,7 +345,9 @@ async function exportWithPdfjs(params: ExportParams, pdfjsDoc: PdfDocument): Pro
   // Images, shapes, signatures, and text, each page's in its stacking order
   // (lib/utils/stacking.ts), as the editor shows them.
   const drawImage = imageDrawer(pdfDoc, pdfjsDoc, imageFor, renderScale, rotation, recorder);
-  const drawSignature = signatureFor ? signatureDrawer(pdfDoc, pdfjsDoc, signatureFor, watermark, renderScale, rotation) : null;
+  const drawSignature = signatureFor
+    ? signatureDrawer(pdfDoc, pdfjsDoc, signatureFor, watermark, { documentId, signedAt }, renderScale, rotation)
+    : null;
   const drawText = textDrawer(pdfDoc, pdfjsDoc, renderScale, rotation, recorder);
   const stacked = stackOrder<StackedExportItems>({
     image: images,
@@ -402,11 +407,14 @@ async function exportWithPdfjs(params: ExportParams, pdfjsDoc: PdfDocument): Pro
   // Tag every export — signed, redacted-only, or a bare pass-through — with a
   // small local-only record the Verify page can read back later. See
   // lib/pdf/verification.ts for what this does and doesn't guarantee.
+  const earlier = extractVerificationRecord(pdfDoc);
   const verificationRecord = {
     documentId,
     documentName: pdfFile.name,
-    signedAt: new Date().toISOString(),
+    signedAt: signedAt.toISOString(),
     watermarkText: watermark?.customText?.trim() || undefined,
+    // Signatures from an earlier save carry the id the document had then.
+    earlierTags: earlier ? knownTags(earlier) : undefined,
   };
   embedVerificationRecord(pdfDoc, verificationRecord);
 
@@ -506,8 +514,10 @@ export function downloadPagesZip(blob: Blob, originalFileName: string): void {
   downloadBlob(blob, pagesZipFileName(originalFileName));
 }
 
+const MERGED_FILE_NAME = 'raypdf_merged.pdf';
+
 export function downloadMergedPdf(bytes: Uint8Array): void {
-  downloadBlob(new Blob([bytes as BlobPart], { type: 'application/pdf' }), 'raypdf_merged.pdf');
+  downloadBlob(new Blob([bytes as BlobPart], { type: 'application/pdf' }), MERGED_FILE_NAME);
 }
 
 /**
@@ -655,6 +665,11 @@ export async function exportMergedPdf(
 ): Promise<Uint8Array> {
   const byId = new Map(documents.map((d) => [d.id, d]));
   const merged = await PDFDocument.create();
+  embedVerificationRecord(merged, {
+    documentId: crypto.randomUUID(),
+    documentName: MERGED_FILE_NAME,
+    signedAt: new Date().toISOString(),
+  });
 
   for (const id of orderedIds) {
     const doc = byId.get(id);
@@ -664,6 +679,8 @@ export async function exportMergedPdf(
     const sourceDoc = await PDFDocument.load(bytes);
     const copiedPages = await merged.copyPages(sourceDoc, sourceDoc.getPageIndices());
     copiedPages.forEach((page) => merged.addPage(page));
+    // The signatures on these pages carry their own document's id.
+    carryEarlierTags(merged, sourceDoc);
   }
 
   markEditableItems(merged);

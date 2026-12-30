@@ -19,6 +19,7 @@ import {
 import { loadEditablePdf } from './password';
 import type { OcrPage } from './ocr';
 import { markEditableItems } from './editableItems';
+import { carryEarlierTags } from './verification';
 
 /**
  * Page-level edits: insert a blank page or other PDFs, crop pages, add
@@ -79,6 +80,7 @@ export function insertPdfFiles(
       pages.forEach((page, i) => pdfDoc.insertPage(at + i, page));
       at += pages.length;
       counts.push(pages.length);
+      carryEarlierTags(pdfDoc, sourceDoc);
       try {
         joinFormFields(pdfDoc, sourceDoc, pages);
       } catch {
@@ -209,6 +211,7 @@ export async function mergePdfFiles(
       // The pages and their drawn fields are there; only filling them in may not work.
     }
     pageCounts.push(pages.length);
+    carryEarlierTags(base, source);
   }
 
   const bytes = await base.save();

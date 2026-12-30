@@ -62,7 +62,6 @@ Image Processing
 Future
 
 - OpenCV.js
-- DWT / DCT watermarking
 
 Deployment
 
@@ -164,7 +163,7 @@ When Export PDF is pressed:
 
 1. Generate a protected signature.
 2. Apply visible watermark.
-3. (Future) Embed invisible watermark.
+3. Embed invisible watermark.
 4. Insert the signature into the PDF.
 5. Download:
 
@@ -178,7 +177,9 @@ Files can also come from Google Drive (DriveButton: below the upload card, "+ Fr
 
 Every save of an open document goes through `exportDocument` (`stores/exportDocument.ts`: the current settings, then `documentExportParams` in `lib/pdf/export.ts`, which lists everything placed on the document), with overrides for that save (a page range, no comments, a password); a new document field to export is added there once.
 
-Every export embeds a small verification record in the PDF metadata (`lib/pdf/verification.ts`).
+Every export embeds a small verification record in the PDF metadata (`lib/pdf/verification.ts`). A document gets a new id each time it's opened, so the record also keeps `earlierTags`: the starts of the ids it had in earlier saves and of documents combined into it (`carryEarlierTags`). Anything new that copies pages between PDFs must call it, or Verify will say their signatures were made for another document.
+
+Open PDFs with pdf-lib only through `loadEditablePdf` (`lib/pdf/loadEditable.ts`, no pdf.js, so workers can use it), never `PDFDocument.load`: it works around pdf-lib losing the metadata of decrypted files and leaving them unreadable to itself once saved.
 
 Placed items stay editable across a save (`lib/pdf/editableItems.ts`, on unless `keepItemsEditable` is off): export draws each text box, shape, and image into a content stream of its own (`EditableItemRecorder.begin` / `end` around the drawing; `drawShapes` / `drawImages` take the recorder) and the page dictionary's `/RayPDFItems` holds a record per item (JSON settings at scale 1, the stream, the image XObject, the resources it added), with an Info marker so opening checks pdf.js metadata before parsing. `restorePlacedItems` in the editor store (on load, add, and unlock) lifts them back off: the streams leave the page, unused resources and unreachable objects are dropped, and the stripped file becomes the document as opened. Signatures are always flattened, never recorded (a deliberate product decision: a signed document's signature must not be editable); signature records from older saves are dropped on opening, leaving the drawing. Records that can't come back stay for a later try. Pages copied into a new document need `markEditableItems`. A new placeable kind needs a case in `restoreRecord` and in `SCALED_FIELDS` (`stores/editorTypes.ts`, shared with the editor's zoom).
 
@@ -214,23 +215,9 @@ Opacity should be configurable.
 
 # Invisible Watermark
 
-Future module.
+`lib/watermark/invisible.ts`: DCT patterns in the paper of the signature image, pixels in, pixels out, completely independent from the visible watermark and replaceable. The payload is the first 48 bits of the document ID (`documentTag`) and the time to the minute; a signer's name doesn't fit. `protectSignature` (`protect.ts`) puts both watermarks on for export, always, with no setting. `findSignatureMarks` (`lib/pdf/signatureMarks.ts`) reads it from every picture on a PDF's pages for VerifyResults.
 
-The implementation should be completely independent from the visible watermark.
-
-Possible payload:
-
-- signer
-- document ID
-- timestamp
-- signature ID
-
-Preferred algorithms:
-
-- DWT
-- DCT
-
-The module should be replaceable.
+It survives Save compressed for typed, drawn, and flat scanned signatures; a large photo can lose it at High. It doesn't survive a background cleaned to white, and it's a hint, not proof: never claim it shows the pages are unedited. `findInvisible` (screenshots) isn't used by the app yet.
 
 ---
 
@@ -264,8 +251,8 @@ components/
 
 lib/
 
-- pdf/ — loader, docCache, export, editableItems, compress, textLayout, docx, markdown, embeddedImages, pageImages, pageNumbers, headerFooter, pageWatermark, contentBounds, password, shapes, forms, highlight, fontInfo, headings, search, ocr, pageOps, redact, sanitize, placement, screenshot, textLayer, textRender, verification
-- watermark/ — visible watermark
+- pdf/ — loader, docCache, export, editableItems, compress, textLayout, docx, markdown, embeddedImages, pageImages, pageNumbers, headerFooter, pageWatermark, contentBounds, password, shapes, forms, highlight, fontInfo, headings, search, ocr, pageOps, redact, sanitize, placement, screenshot, textLayer, textRender, verification, signatureMarks, loadEditable
+- watermark/ — visible and invisible watermark, protect (both, for export)
 - signature/ — IndexedDB storage (several signatures), sizing, drawn/typed creation
 - utils/ — persist, fileValidation, pageRange, portal, tooltip, wheelRange, arrange, menuIcons
 
@@ -291,13 +278,17 @@ stores/
 
 - Visible watermark customization
 
-## Version 0.3
+## Version 0.3 — done
 
 - Invisible watermark
 
-## Version 0.4 — basic version done
+## Version 0.4 — done
 
-- Verification page (reads the metadata record; the invisible watermark will make it tamper-evident)
+- Verification page (reads the metadata record and the signatures' invisible watermarks)
+
+## Later
+
+- Reading the invisible watermark from a screenshot
 
 ---
 

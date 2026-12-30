@@ -64,12 +64,12 @@ export function parsePosition(position: WatermarkPosition = 'center') {
 
 /**
  * Draws the signature image plus a horizontal (non-rotated) text watermark
- * onto an offscreen canvas and returns the flattened result as a PNG blob.
+ * onto an offscreen canvas and returns the flattened result.
  */
-export async function applyVisibleWatermark(
+export async function drawVisibleWatermark(
   signatureBlob: Blob,
   opts: WatermarkOptions = {},
-): Promise<Blob> {
+): Promise<HTMLCanvasElement> {
   const bitmap = await createImageBitmap(signatureBlob);
 
   const canvas = document.createElement('canvas');
@@ -113,6 +113,15 @@ export async function applyVisibleWatermark(
     ctx.restore();
   }
 
+  return canvas;
+}
+
+/** The same as a PNG. */
+export async function applyVisibleWatermark(signatureBlob: Blob, opts: WatermarkOptions = {}): Promise<Blob> {
+  return signaturePng(await drawVisibleWatermark(signatureBlob, opts));
+}
+
+export function signaturePng(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
