@@ -7,6 +7,7 @@
   import { scrollToPlace } from '../stores/pageScroll';
   import { headingOffsets, readHeadings, type Heading, type PageLinesCache } from '../lib/pdf/headings';
   import type { PdfDocument } from '../lib/pdf/loader';
+  import { tooltip } from '../lib/utils/tooltip';
 
   interface Props {
     pdfDoc: PdfDocument;
@@ -88,6 +89,14 @@
     const next = new Set(folded);
     if (!next.delete(id)) next.add(id);
     folded = next;
+  }
+
+  // One button for all of them: unfolds while anything is folded, folds otherwise.
+  const anyFolded = $derived(list.some((h, i) => hasUnder[i] && folded.has(h.id)));
+  const foldAllLabel = $derived(anyFolded ? 'Expand all headings' : 'Collapse all headings');
+
+  function toggleFoldAll() {
+    folded = new Set(anyFolded ? [] : list.filter((_, i) => hasUnder[i]).map((h) => h.id));
   }
 
   // The heading being read: the last one above a line a quarter down the view.
@@ -207,6 +216,30 @@
 {:else if headings.length === 0}
   <p class="p-3 text-xs text-neutral-500 dark:text-neutral-400">No headings found in this document.</p>
 {:else}
+  {#if foldable}
+    <div
+      class="sticky top-0 z-10 flex h-8 items-center justify-between bg-neutral-50 pl-3 pr-2 text-[11px]
+        text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400"
+    >
+      <span>{list.length} headings</span>
+      <button
+        type="button"
+        aria-label={foldAllLabel}
+        use:tooltip={foldAllLabel}
+        class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-neutral-200/70
+          hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+        onclick={toggleFoldAll}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5" aria-hidden="true">
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d={anyFolded ? 'm7 9 5-5 5 5M7 15l5 5 5-5' : 'm7 4 5 5 5-5M7 20l5-5 5 5'}
+          />
+        </svg>
+      </button>
+    </div>
+  {/if}
   <nav aria-label="Headings" class="p-1.5" bind:this={listEl}>
     <ul>
       {#each shown as index (headings[index].id)}
@@ -214,7 +247,7 @@
         {@const isFolded = folded.has(heading.id)}
         <li
           data-heading={index}
-          class="flex items-start rounded-md transition-colors {index === marked
+          class="flex scroll-mt-8 items-start rounded-md transition-colors {index === marked
             ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200'
             : 'text-neutral-700 hover:bg-neutral-200/70 dark:text-neutral-300 dark:hover:bg-neutral-800'}"
           style:padding-left="{Math.min(heading.level - 1, MAX_INDENTS) * INDENT}px"
