@@ -6,6 +6,7 @@
   import { getTotalRotation, isPasswordError, type PdfDocument } from '../lib/pdf/loader';
   import UnlockPdf from './UnlockPdf.svelte';
   import { editorStore, activeDocument } from '../stores/editor';
+  import { placeRequest } from '../stores/pageScroll';
 
   // The document as one continuous column of pages. Every page gets a
   // placeholder of its real size, so the scrollbar is right from the start;
@@ -90,13 +91,14 @@
   // A scroll this component made itself, ignored when picking the page in view.
   let ownScrollTop: number | null = null;
 
-  function scrollToPage(page: number) {
+  // `y`: how far down the page to go, as a fraction of its height.
+  function scrollToPage(page: number, y = 0) {
     const el = container();
     const slot = slotOf(page);
     if (!el || !slot) return;
     syncedPage = page;
     const top = slot.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
-    el.scrollTop = top - parseFloat(getComputedStyle(el).paddingTop);
+    el.scrollTop = top + y * slot.offsetHeight - parseFloat(getComputedStyle(el).paddingTop);
     ownScrollTop = el.scrollTop;
   }
 
@@ -104,6 +106,15 @@
     const page = currentPage;
     if (sizes.length === 0 || page === syncedPage) return;
     tick().then(() => scrollToPage(page));
+  });
+
+  // A spot on a page asked for elsewhere (the sidebar's headings).
+  $effect(() => {
+    const place = $placeRequest;
+    if (!place || sizes.length === 0) return;
+    placeRequest.set(null);
+    scrollToPage(place.page, place.y);
+    editorStore.goToPage(place.page);
   });
 
   // The current page is the one under a line 40% down the view, or the last

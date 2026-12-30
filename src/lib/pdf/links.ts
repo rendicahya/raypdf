@@ -40,16 +40,48 @@ function safeUrl(url: string | undefined): string | null {
   }
 }
 
-async function destinationPage(pdfDoc: PdfDocument, dest: string | unknown[]): Promise<number | null> {
+export interface Destination {
+  /** 1-indexed. */
+  page: number;
+  /** The spot on the page in PDF points; null for the page's top, a null `x` for its left edge. */
+  point: { x: number | null; y: number } | null;
+}
+
+/** The spot an explicit destination ([page, { name: 'XYZ' }, left, top, zoom], …) names on its page. */
+function destinationPoint(explicit: unknown[]): Destination['point'] {
+  const number = (value: unknown) => (typeof value === 'number' ? value : null);
+  let x: number | null = null;
+  let y: number | null = null;
+  switch ((explicit[1] as { name?: string } | undefined)?.name) {
+    case 'XYZ':
+      x = number(explicit[2]);
+      y = number(explicit[3]);
+      break;
+    case 'FitH':
+    case 'FitBH':
+      y = number(explicit[2]);
+      break;
+    case 'FitR':
+      x = number(explicit[2]);
+      y = number(explicit[5]);
+      break;
+  }
+  return y === null ? null : { x, y };
+}
+
+/** Where a destination inside the document (a link's or a bookmark's) leads, or null if it's broken. */
+export async function resolveDestination(pdfDoc: PdfDocument, dest: string | unknown[]): Promise<Destination | null> {
   try {
     const explicit = typeof dest === 'string' ? await pdfDoc.getDestination(dest) : dest;
     const target = explicit?.[0];
-    if (Number.isInteger(target)) return (target as number) + 1;
+    if (!explicit) return null;
+    if (Number.isInteger(target)) return { page: (target as number) + 1, point: destinationPoint(explicit) };
     if (target && typeof target === 'object') {
-      return (await pdfDoc.getPageIndex(target as { num: number; gen: number })) + 1;
+      const index = await pdfDoc.getPageIndex(target as { num: number; gen: number });
+      return { page: index + 1, point: destinationPoint(explicit) };
     }
   } catch {
-    // A broken destination: the link just goes nowhere.
+    // A broken destination just goes nowhere.
   }
   return null;
 }
@@ -81,7 +113,7 @@ export async function getPageLinks(pdfDoc: PdfDocument, pageNumber: number): Pro
         const target = url
           ? null
           : a.dest
-            ? await destinationPage(pdfDoc, a.dest)
+            ? ((await resolveDestination(pdfDoc, a.dest))?.page ?? null)
             : namedActionPage(a.action, pageNumber, pdfDoc.numPages);
         return url || target ? { id: a.id, rect: a.rect, url, page: target } : null;
       }),

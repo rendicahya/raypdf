@@ -11,6 +11,9 @@ export const PAGE_SIDEBAR_DEFAULT_WIDTH = 176;
 /** Width in CSS pixels of the left page-thumbnail sidebar, set by dragging its edge. */
 export const pageSidebarWidth = persistedWritable('pageSidebarWidth', PAGE_SIDEBAR_DEFAULT_WIDTH);
 
+/** What the left sidebar lists: the pages as thumbnails, or the document's headings (HeadingList). */
+export const pageSidebarView = persistedWritable<'thumbnails' | 'headings'>('pageSidebarView', 'thumbnails');
+
 export function togglePageSidebar() {
   pageSidebarOpen.update((open) => !open);
 }

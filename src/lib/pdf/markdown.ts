@@ -25,7 +25,14 @@ import './loader'; // sets up the pdf.js worker
 export type MarkdownRun = { text: string; bold: boolean; italic: boolean };
 
 export type MarkdownBlock =
-  | { kind: 'heading'; level: number; text: string }
+  | {
+      kind: 'heading';
+      level: number;
+      text: string;
+      /** Its top left corner, in points on the page as shown (rotated, scale 1). */
+      x: number;
+      y: number;
+    }
   | {
       kind: 'paragraph';
       runs: MarkdownRun[];
@@ -46,7 +53,8 @@ export type MarkdownOptions = {
   formatting: boolean;
 };
 
-type PageLines = { lines: Line[]; height: number };
+/** A page's lines of text, and its height as shown. */
+export type PageLines = { lines: Line[]; height: number };
 
 // How far down (or up from the bottom) of the page a header (footer) may sit,
 // and how many lines it may span.
@@ -71,13 +79,17 @@ export async function readMarkdownSource(
       page.cleanup();
     }
 
-    const bodyPages = withoutHeadersAndFooters(pages);
-    const bodySize = mostCommonSize(bodyPages.flatMap((lines) => lines.flatMap((l) => l.pieces)));
-    const drafts = bodyPages.map((lines) => pageBlocks(lines, bodySize));
-    return { pages: assignHeadingLevels(drafts) };
+    return { pages: documentBlocks(pages) };
   } finally {
     await pdf.destroy();
   }
+}
+
+/** Every page's blocks, from the text of the whole document (also the sidebar's headings, headings.ts). */
+export function documentBlocks(pages: PageLines[]): MarkdownBlock[][] {
+  const bodyPages = withoutHeadersAndFooters(pages);
+  const bodySize = mostCommonSize(bodyPages.flatMap((lines) => lines.flatMap((l) => l.pieces)));
+  return assignHeadingLevels(bodyPages.map((lines) => pageBlocks(lines, bodySize)));
 }
 
 // ---------------------------------------------------------------------------
@@ -137,7 +149,7 @@ function withoutHeadersAndFooters(pages: PageLines[]): Line[][] {
 // Paragraphs and headings
 
 type Draft =
-  | { kind: 'heading'; style: HeadingStyle; text: string; depth: number }
+  | { kind: 'heading'; style: HeadingStyle; text: string; depth: number; x: number; y: number }
   | { kind: 'paragraph'; runs: MarkdownRun[]; list: string | null }
   | { kind: 'table'; rows: MarkdownRun[][][] };
 
@@ -193,7 +205,14 @@ function addTextDrafts(
         last.text = `${last.text} ${text}`;
       } else {
         const number = text.match(NUMBERED_HEADING);
-        drafts.push({ kind: 'heading', style, text, depth: number ? number[1].split('.').length : 0 });
+        drafts.push({
+          kind: 'heading',
+          style,
+          text,
+          depth: number ? number[1].split('.').length : 0,
+          x: paragraph[0].left,
+          y: top,
+        });
       }
       previous = { style, bottom };
       continue;
@@ -271,7 +290,7 @@ function assignHeadingLevels(pages: Draft[][]): MarkdownBlock[][] {
   return pages.map((drafts) =>
     drafts.map((d): MarkdownBlock =>
       d.kind === 'heading'
-        ? { kind: 'heading', level: Math.min(6, used.indexOf(rawLevel(d)) + 1), text: d.text }
+        ? { kind: 'heading', level: Math.min(6, used.indexOf(rawLevel(d)) + 1), text: d.text, x: d.x, y: d.y }
         : d,
     ),
   );

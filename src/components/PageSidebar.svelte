@@ -3,6 +3,7 @@
   import {
     pageSidebarOpen,
     pageSidebarWidth,
+    pageSidebarView,
     pageGridOpen,
     pageGridSize,
     PAGE_GRID_MIN_SIZE,
@@ -24,6 +25,7 @@
   import { downloadPagesAsImages, type PageImageFormat } from '../lib/pdf/pageImages';
   import { tooltip } from '../lib/utils/tooltip';
   import PageThumbnail from './PageThumbnail.svelte';
+  import HeadingList from './HeadingList.svelte';
   import ContextMenu, { type ContextMenuItem } from './ContextMenu.svelte';
   import { MENU_ICONS } from '../lib/utils/menuIcons';
   import { ocrStatus, recognizeText, isOcrRunning } from '../stores/ocr';
@@ -35,6 +37,22 @@
   // `grid`: the page grid view (pageGridOpen), the same thumbnails filling the
   // editor in rows instead of one column, for reordering many pages.
   let { grid = false }: { grid?: boolean } = $props();
+
+  // The sidebar's other view: the document's headings. The grid is always thumbnails.
+  const showHeadings = $derived(!grid && $pageSidebarView === 'headings');
+
+  const views = [
+    {
+      view: 'thumbnails',
+      label: 'Thumbnails',
+      path: 'M5 4h14v6H5zM5 14h14v6H5z',
+    },
+    {
+      view: 'headings',
+      label: 'Headings',
+      path: 'M4 6h16M8 12h12M8 18h12',
+    },
+  ] as const;
 
   let pdfDoc: PdfDocument | null = $state(null);
   let error: string | null = $state(null);
@@ -573,7 +591,7 @@
 
 {#if grid || $pageSidebarOpen}
   <div
-    class="relative flex {grid ? 'min-w-0 flex-1 flex-col' : 'shrink-0'}"
+    class="relative flex flex-col {grid ? 'min-w-0 flex-1' : 'shrink-0'}"
     style:width={grid ? null : `${$pageSidebarWidth}px`}
   >
   {#if grid}
@@ -660,13 +678,50 @@
       </div>
     </div>
   {/if}
+  {#if !grid}
+    <div
+      role="group"
+      aria-label="Sidebar view"
+      class="flex shrink-0 gap-1 border-b border-r border-neutral-200 bg-neutral-50 px-3 py-1.5
+        dark:border-neutral-800 dark:bg-neutral-900"
+    >
+      {#each views as { view, label, path } (view)}
+        {@const isOn = $pageSidebarView === view}
+        <button
+          type="button"
+          aria-label={label}
+          aria-pressed={isOn}
+          use:tooltip={label}
+          class="flex h-7 flex-1 items-center justify-center rounded-md transition-colors {isOn
+            ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+            : 'text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100'}"
+          onclick={() => pageSidebarView.set(view)}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d={path} />
+          </svg>
+        </button>
+      {/each}
+    </div>
+  {/if}
+  {#if showHeadings}
+    <div class="min-h-0 flex-1 overflow-y-auto border-r border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900">
+      {#if error}
+        <p class="p-3 text-xs text-red-600">{error}</p>
+      {:else if pdfDoc}
+        {#key docId}
+          <HeadingList {pdfDoc} {pageKeys} rotation={activeRotation} />
+        {/key}
+      {/if}
+    </div>
+  {:else}
   <!-- Keyboard shortcuts for the selection (Ctrl+A, Delete, Escape) arrive
        from whichever thumbnail or checkbox has focus. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <aside
     data-thumbnail-scroll
-    class="w-full select-none overflow-y-auto bg-neutral-50 dark:bg-neutral-900 {grid
-      ? 'grid min-h-0 flex-1 content-start justify-center gap-4 p-6'
+    class="min-h-0 w-full flex-1 select-none overflow-y-auto bg-neutral-50 dark:bg-neutral-900 {grid
+      ? 'grid content-start justify-center gap-4 p-6'
       : 'flex flex-col gap-2 border-r border-neutral-200 p-3 dark:border-neutral-800'}"
     style:grid-template-columns={grid ? `repeat(auto-fill, ${$pageGridSize}px)` : null}
     class:opacity-60={busy}
@@ -838,9 +893,10 @@
       {/each}
     {/if}
   </aside>
+  {/if}
 
   <!-- Drag the edge to resize; double-click resets. Outside the scrolling
-       aside so it stays put while the thumbnails scroll. -->
+       part so it stays put while the thumbnails or headings scroll. -->
   {#if !grid}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

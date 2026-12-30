@@ -206,7 +206,7 @@
     'Open several PDFs at once, each in its own tab, and merge tabs into one document.',
     'Drop files anywhere on the page to add them.',
     'Zoom in and out, fit the width or the whole page, and rotate the view.',
-    'Page thumbnails in a sidebar you can resize.',
+    "Page thumbnails or the document's headings in a sidebar you can resize.",
     "Select and copy the PDF's own text.",
     "Click the PDF's own links to open web pages or jump to another page.",
     "Right-click menus that fit what's under the pointer.",

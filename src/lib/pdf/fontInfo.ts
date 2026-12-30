@@ -61,7 +61,7 @@ interface LoadedFont {
  * already; if not (or pdf.js has cleaned up), loading the operator list
  * brings its fonts in. Gives up after a moment rather than waiting forever.
  */
-async function loadedFont(page: PDFPageProxy, fontName: string): Promise<LoadedFont | null> {
+export async function loadedFont(page: PDFPageProxy, fontName: string): Promise<LoadedFont | null> {
   const objs = page.commonObjs;
   if (!objs.has(fontName)) await page.getOperatorList();
   return Promise.race([

@@ -24,10 +24,15 @@ export type Line = { pieces: Piece[]; y: number; size: number; left: number; rig
 /**
  * The page's text as pieces on the page as shown (scale 1), with form field
  * answers added where they sit. Load the page's operator list first: that
- * loads the fonts, whose real names tell bold and italic.
+ * loads the fonts, whose real names tell bold and italic. `textContent` saves
+ * reading the text again when the caller already has it.
  */
-export async function readTextPieces(page: PDFPageProxy, viewport: pdfjsLib.PageViewport): Promise<Piece[]> {
-  const content = await page.getTextContent();
+export async function readTextPieces(
+  page: PDFPageProxy,
+  viewport: pdfjsLib.PageViewport,
+  textContent?: Awaited<ReturnType<PDFPageProxy['getTextContent']>>,
+): Promise<Piece[]> {
+  const content = textContent ?? (await page.getTextContent());
   const pieces: Piece[] = [];
   for (const item of content.items) {
     if (!('str' in item) || !item.str.trim()) continue;
