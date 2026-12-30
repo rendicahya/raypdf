@@ -1,9 +1,9 @@
-import type { PdfDocument } from './loader';
+import { getTotalRotation, type PdfDocument } from './loader';
 
 /**
  * The PDF's own links (Link annotations). pdf.js leaves them out of the
  * canvas render, so the editor lays a clickable box over each one: web and
- * mail links open in a new tab, links inside the document go to their page.
+ * mail links open in a new tab, links inside the document go to their spot.
  */
 
 export interface PageLink {
@@ -12,8 +12,8 @@ export interface PageLink {
   rect: number[];
   /** A web or mail address pdf.js judged safe to open, or null. */
   url: string | null;
-  /** The page (1-indexed) a link inside the document goes to, or null. */
-  page: number | null;
+  /** Where a link inside the document goes, or null. */
+  target: Destination | null;
 }
 
 const LINK_ANNOTATION = 2;
@@ -86,6 +86,19 @@ export async function resolveDestination(pdfDoc: PdfDocument, dest: string | unk
   return null;
 }
 
+/**
+ * How far down its page a destination is, as a fraction of the page's height
+ * as shown with the view turned by `rotation`. Turned sideways, a line of text
+ * runs up or down the page, so everything counts as at the page's top.
+ */
+export async function destinationOffset(pdfDoc: PdfDocument, target: Destination, rotation: number): Promise<number> {
+  if (!target.point || rotation % 180 !== 0) return 0;
+  const page = await pdfDoc.getPage(target.page);
+  const viewport = page.getViewport({ scale: 1, rotation: getTotalRotation(page, rotation) });
+  const [, y] = viewport.convertToViewportPoint(target.point.x ?? page.view[0], target.point.y);
+  return Math.min(1, Math.max(0, y / viewport.height));
+}
+
 function namedActionPage(action: string | undefined, current: number, count: number): number | null {
   switch (action) {
     case 'NextPage':
@@ -110,12 +123,10 @@ export async function getPageLinks(pdfDoc: PdfDocument, pageNumber: number): Pro
       .filter((a) => a.annotationType === LINK_ANNOTATION && !a.hidden)
       .map(async (a): Promise<PageLink | null> => {
         const url = safeUrl(a.url);
-        const target = url
-          ? null
-          : a.dest
-            ? ((await resolveDestination(pdfDoc, a.dest))?.page ?? null)
-            : namedActionPage(a.action, pageNumber, pdfDoc.numPages);
-        return url || target ? { id: a.id, rect: a.rect, url, page: target } : null;
+        if (url) return { id: a.id, rect: a.rect, url, target: null };
+        const page = a.dest ? null : namedActionPage(a.action, pageNumber, pdfDoc.numPages);
+        const target = a.dest ? await resolveDestination(pdfDoc, a.dest) : page ? { page, point: null } : null;
+        return target ? { id: a.id, rect: a.rect, url: null, target } : null;
       }),
   );
   return links.filter((l): l is PageLink => l !== null);

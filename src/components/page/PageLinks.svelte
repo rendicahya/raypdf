@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { editorStore } from '../../stores/editor';
+  import { scrollToPlace } from '../../stores/pageScroll';
   import { getTotalRotation, type PdfDocument } from '../../lib/pdf/loader';
-  import { getPageLinks, type PageLink } from '../../lib/pdf/links';
+  import { destinationOffset, getPageLinks, type Destination, type PageLink } from '../../lib/pdf/links';
   import { tooltip } from '../../lib/utils/tooltip';
 
   // The PDF's own links on one page (lib/pdf/links.ts), as clickable boxes in
   // canvas pixels: web and mail links open in a new tab, links inside the
-  // document go to their page. PDFViewer turns them off while a tool is on.
+  // document go to the spot they name. PDFViewer turns them off while a tool is on.
 
   interface Props {
     pdfDoc: PdfDocument;
@@ -49,6 +49,11 @@
       cancelled = true;
     };
   });
+
+  async function openTarget(target: Destination) {
+    const y = await destinationOffset(pdfDoc, target, rotation).catch(() => 0);
+    scrollToPlace({ page: target.page, y });
+  }
 </script>
 
 {#if linkBoxes.length > 0 && active}
@@ -67,16 +72,16 @@
           class={linkClass}
           style={position}
         ></a>
-      {:else if l.page}
-        {@const target = l.page}
+      {:else if l.target}
+        {@const target = l.target}
         <button
           type="button"
           data-pdf-link
-          aria-label="Go to page {target}"
-          use:tooltip={`Go to page ${target}`}
+          aria-label="Go to page {target.page}"
+          use:tooltip={`Go to page ${target.page}`}
           class={linkClass}
           style={position}
-          onclick={() => editorStore.goToPage(target)}
+          onclick={() => openTarget(target)}
         ></button>
       {/if}
     {/each}

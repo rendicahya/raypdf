@@ -1,6 +1,6 @@
 import { loadedFont } from './fontInfo';
-import { resolveDestination, type Destination } from './links';
-import { getTotalRotation, type PdfDocument } from './loader';
+import { destinationOffset, resolveDestination, type Destination } from './links';
+import type { PdfDocument } from './loader';
 import { documentBlocks, type PageLines } from './markdown';
 import { groupLines, readTextPieces } from './textLayout';
 
@@ -139,19 +139,9 @@ async function headingsInText(pdfDoc: PdfDocument, options: ReadOptions): Promis
   return headings;
 }
 
-/**
- * How far down its page each heading is, as a fraction of the page's height
- * as shown with the view turned by `rotation`. Turned sideways, a heading runs
- * up or down the page, so it counts as at the page's top.
- */
+/** How far down its page each heading is (`destinationOffset`). */
 export function headingOffsets(pdfDoc: PdfDocument, headings: Heading[], rotation: number): Promise<number[]> {
   return Promise.all(
-    headings.map(async ({ page: pageNumber, point }) => {
-      if (pageNumber === null || !point || rotation % 180 !== 0) return 0;
-      const page = await pdfDoc.getPage(pageNumber);
-      const viewport = page.getViewport({ scale: 1, rotation: getTotalRotation(page, rotation) });
-      const [, y] = viewport.convertToViewportPoint(point.x ?? page.view[0], point.y);
-      return Math.min(1, Math.max(0, y / viewport.height));
-    }),
+    headings.map(({ page, point }) => (page === null ? 0 : destinationOffset(pdfDoc, { page, point }, rotation))),
   );
 }
