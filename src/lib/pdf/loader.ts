@@ -1,5 +1,8 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { getTotalRotation, isPasswordError } from './basics';
+
+export { getTotalRotation, isPasswordError };
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -15,24 +18,9 @@ export async function loadPdf(file: File, password?: string): Promise<PdfDocumen
   return loadingTask.promise;
 }
 
-/** Whether pdf.js refused a file because it needs a password to open (or the one given was wrong). */
-export function isPasswordError(e: unknown): boolean {
-  return e instanceof Error && e.name === 'PasswordException';
-}
-
 /** Whether a password error means the password given was wrong, rather than missing. */
 export function isWrongPasswordError(e: unknown): boolean {
   return isPasswordError(e) && (e as { code?: number }).code === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD;
-}
-
-/**
- * Combines the page's own intrinsic rotation with any additional rotation
- * the user chose, so a "rotate" button always turns the page relative to
- * what's currently on screen rather than fighting the source PDF's own
- * /Rotate value.
- */
-export function getTotalRotation(page: { rotate: number }, extraRotation = 0): number {
-  return ((page.rotate + extraRotation) % 360 + 360) % 360;
 }
 
 // Tracks the in-flight render "claim" per canvas so a newer render can cancel

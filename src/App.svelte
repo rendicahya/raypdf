@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import UploadCard from './components/UploadCard.svelte';
   import ThemeToggle from './components/ThemeToggle.svelte';
   import UpdateToast from './components/UpdateToast.svelte';
@@ -18,6 +19,14 @@
   // (or the verifier) and the libraries they pull in.
   const loadEditor = () => import('./components/EditorView.svelte');
   const loadVerify = () => import('./components/VerifyResults.svelte');
+
+  // Once the front page is up and the browser is idle, fetch the editor (and
+  // pdf.js with it) ahead of time, so opening the first PDF doesn't wait for it.
+  onMount(() => {
+    const warmUp = () => void loadEditor().catch(() => {}); // tried again when a PDF is opened
+    if ('requestIdleCallback' in window) requestIdleCallback(warmUp, { timeout: 3000 });
+    else setTimeout(warmUp, 1000);
+  });
 
   let addPdfsError: string | null = $state(null);
   let isPageDragging = $state(false);

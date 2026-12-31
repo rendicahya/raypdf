@@ -3,7 +3,7 @@ import { getCachedPdf } from '../lib/pdf/docCache';
 import { carryPageKeys, keepPageKeys } from '../lib/pdf/pageKeys';
 import { ReorderedFile, orderAfterMove, orderAfterMoveTo, reorderLater } from '../lib/pdf/pageOrder';
 import { addStoredImage } from './images';
-import { getTotalRotation } from '../lib/pdf/loader';
+import { getTotalRotation } from '../lib/pdf/basics';
 import type { OcrPage } from '../lib/pdf/ocr';
 import type { RestoredItem } from '../lib/pdf/editableItems';
 import type { PageNumberSettings } from '../lib/pdf/pageNumbers';

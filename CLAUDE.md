@@ -236,7 +236,7 @@ Users should never need to upload their signature every time they use RayPDF.
 components/
 
 - UploadCard, FeatureGrid (front-page feature showcase, one row per feature, drawings in FeatureIllustration; they play once while their row is hovered, using the `fi-*` classes in `app.css`, and must end on their resting frame), Faq, WatermarkIllustration, SignatureCreator, SearchBar
-- EditorView (the whole editor and its shortcuts; App loads it, and VerifyResults, with a dynamic `import()` so the front page stays small. Keep the front page's imports free of pdf-lib: modules that need it load on first use, like `pageOps` and `editableItems` in the editor store)
+- EditorView (the whole editor and its shortcuts; App loads it, and VerifyResults, with a dynamic `import()` so the front page stays small. App fetches it ahead once the browser is idle. Keep the front page's imports free of pdf-lib and pdf.js: modules that need them load on first use, like `pageOps` and `editableItems` in the editor store and `loader` in docCache; what the stores need from `loader` without pdf.js is in `basics.ts`)
 - PDFPages (the scrolling page column), PDFViewer (one page), PageSidebar, PageThumbnail
 - page/ (the layers PDFViewer is built from. Each page's own selection is a `PageSelection` (`pageContext.svelte.ts`), which PDFViewer creates and hands to its layers through `setPageContext` with `canvasRect()` and the note/text editors `CommentEditing` / `TextEditing`; text boxes and shapes keep their selection in stores (`selectedTextId`, `selectedShapeId`) for the tool panel. Item layers: SignatureLayer (box maths and shared actions in `signatureActions.ts`), RedactionLayer, TextBoxLayer, CommentLayer, HighlightLayer (with MarkupOptionsBar), ImageLayer, ShapeLayer. A layer's own drag must keep its item's data attribute (`data-placed-*`, `data-redaction`), which PDFViewer's click-outside, hover-select, and menu code look for. Page decorations: WatermarkPreview, PageLabelsPreview, PageLinks, PageFormFields, AreaDragOverlay for Screenshot and Recognize text in an area, SelectionMarkupBar. Box move/resize maths: `lib/utils/boxGeometry.ts`)
 - HeadingList (the sidebar's headings view)
@@ -251,7 +251,7 @@ components/
 
 lib/
 
-- pdf/ — loader, docCache, export, editableItems, compress, textLayout, docx, markdown, embeddedImages, pageImages, pageNumbers, headerFooter, pageWatermark, contentBounds, password, shapes, forms, highlight, fontInfo, headings, search, ocr, pageOps, redact, sanitize, placement, screenshot, textLayer, textRender, verification, signatureMarks, loadEditable
+- pdf/ — loader, basics, docCache, export, editableItems, compress, textLayout, docx, markdown, embeddedImages, pageImages, pageNumbers, headerFooter, pageWatermark, contentBounds, password, shapes, forms, highlight, fontInfo, headings, search, ocr, pageOps, redact, sanitize, placement, screenshot, textLayer, textRender, verification, signatureMarks, loadEditable
 - watermark/ — visible and invisible watermark, protect (both, for export)
 - signature/ — IndexedDB storage (several signatures), sizing, drawn/typed creation
 - utils/ — persist, fileValidation, pageRange, portal, tooltip, wheelRange, arrange, menuIcons, breather (lets the browser draw during long work)

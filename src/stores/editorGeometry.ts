@@ -1,6 +1,7 @@
 // Pure geometry for the editor store: zoom rescaling, and mapping placed
 // items between page views (rotation, rewritten files).
-import { getTotalRotation, type PdfDocument } from '../lib/pdf/loader';
+import { getTotalRotation } from '../lib/pdf/basics';
+import type { PdfDocument } from '../lib/pdf/loader';
 import {
   PAGE_ITEM_LISTS,
   SCALED_FIELDS,

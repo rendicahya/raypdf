@@ -1,4 +1,5 @@
-import { loadPdf, isPasswordError, type PdfDocument } from './loader';
+import { isPasswordError } from './basics';
+import type { PdfDocument } from './loader';
 import { arrangementOf } from './pageOrder';
 
 interface Entry {
@@ -12,6 +13,12 @@ interface Entry {
 }
 
 const cache = new Map<string, Entry>();
+
+/** Loads pdf.js on first use, so the front page is shown without waiting for it. */
+async function loadPdf(file: File): Promise<PdfDocument> {
+  const loader = await import('./loader');
+  return loader.loadPdf(file);
+}
 
 // A replaced document may still be finishing a render (the viewer and the
 // thumbnails switch over once the new one has loaded), so it's freed after a
