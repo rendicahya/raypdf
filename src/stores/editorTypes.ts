@@ -221,8 +221,6 @@ export interface EditorState {
   activeId: string | null;
   /** pdf.js render scale for the visible canvas; shared across documents so switching between them keeps the same zoom level. */
   renderScale: number;
-  /** Whether at least one PDF has been downloaded this session — used to warn before a "Start Over" that would discard undownloaded work. */
-  hasExported: boolean;
 }
 
 /** A box in canvas pixels. */

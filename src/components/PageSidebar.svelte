@@ -240,8 +240,7 @@
       });
       if (format === 'pdf') downloadSelectedPagesPdf(bytes, doc.file.name, pages);
       else await downloadPagesAsImages(bytes, doc.file.name, pages, format);
-      // An image isn't a saved copy of the PDF, so the tab still warns before closing.
-      if (format === 'pdf') editorStore.markExported();
+      // Some pages aren't a saved copy of the PDF, so the tab still warns before closing.
     } catch (err) {
       pageError = err instanceof Error ? err.message : 'Failed to export the pages';
     } finally {

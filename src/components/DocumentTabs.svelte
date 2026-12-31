@@ -161,8 +161,7 @@
   }
 
   // Closing a tab whose changes (anything placed, page edits, a merge) were
-  // never saved/printed would silently throw them away, so confirm first — mirrors StartOverButton's
-  // "you haven't saved anything yet" guard, just scoped to the tabs being closed.
+  // never saved/printed would silently throw them away, so confirm first.
   let pendingClose = $state<{ ids: string[]; label: string } | null>(null);
   const pendingUnsaved = $derived(pendingClose ? docsWithUnsavedWork(pendingClose.ids) : []);
 

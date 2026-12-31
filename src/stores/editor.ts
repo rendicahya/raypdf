@@ -145,7 +145,6 @@ function createEditorStore() {
     documents: [],
     activeId: null,
     renderScale: DEFAULT_RENDER_SCALE,
-    hasExported: false,
   });
 
 
@@ -229,7 +228,6 @@ function createEditorStore() {
       documents,
       activeId: documents[0]?.id ?? null,
       renderScale: DEFAULT_RENDER_SCALE,
-      hasExported: false,
     });
     documents.forEach(resolvePageCount);
     documents.forEach((d) => restorePlacedItems(d.id));
@@ -756,7 +754,6 @@ function createEditorStore() {
   function markDocumentExported(id: string) {
     update((state) => ({
       ...state,
-      hasExported: true,
       documents: state.documents.map((doc) => (doc.id === id ? { ...doc, exported: true } : doc)),
     }));
   }
@@ -1192,13 +1189,9 @@ function createEditorStore() {
     rotateBy(90);
   }
 
-  function markExported() {
-    update((state) => ({ ...state, hasExported: true }));
-  }
-
   function reset() {
     history.clearAll();
-    set({ documents: [], activeId: null, renderScale: DEFAULT_RENDER_SCALE, hasExported: false });
+    set({ documents: [], activeId: null, renderScale: DEFAULT_RENDER_SCALE });
   }
 
   /** Steps the active document back (`undo`) or forward through its history. */
@@ -1290,7 +1283,6 @@ function createEditorStore() {
     cropPages,
     uncropPages,
     addRecognizedText,
-    markExported,
     undo,
     redo,
     reset,

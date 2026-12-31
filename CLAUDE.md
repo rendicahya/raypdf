@@ -243,7 +243,7 @@ components/
 - DocumentTabs, DocumentThumbnail, Toolbar
 - FloatingControls (the bottom toolbar)
 - ToolPanel, SignaturePanel, toolOptions/ (PanelHeader, RedactOptions, TextOptions, CommentOptions, SelectOptions, ObjectSelectOptions, ScreenshotOptions, PageTextOptions, PageNumberOptions, HeaderFooterOptions, PageWatermarkOptions, ShapeOptions, CropOptions, ImageOptions)
-- ExportButton, MergeOrderDialog, MarkdownExport, StartOverButton
+- ExportButton, MergeOrderDialog, MarkdownExport
 - VerifyResults (the Verify choice on the front page; checks every added PDF in place)
 - ThemeToggle, FullscreenToggle, UpdateToast, DownloadToast (every download goes through `downloadBlob` in `lib/utils/download.ts`, which shows it)
 - PlacedBox (a movable, resizable item on a page: shapes, images), ItemSelection (several items selected together), ShapeGraphic, CropOverlay, UnlockPdf, OcrStatus
