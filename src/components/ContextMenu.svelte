@@ -29,9 +29,15 @@
     onClose: () => void;
     /** Opens upward, with `y` as the menu's bottom edge (for buttons near the bottom of the window). */
     above?: boolean;
+    /**
+     * Leaves the focus where it is (a text field being typed in) and takes the
+     * menu's keys from the window instead. TextFieldMenu keeps presses on such
+     * a menu from counting as clicks outside the field.
+     */
+    keepFocus?: boolean;
   }
 
-  let { x, y, items, onClose, above = false }: Props = $props();
+  let { x, y, items, onClose, above = false, keepFocus = false }: Props = $props();
 
   let menuEl: HTMLDivElement;
   let left = $state(0);
@@ -49,7 +55,31 @@
     if (above) top = Math.max(MARGIN, y - rect.height);
     if (left + rect.width > window.innerWidth - MARGIN) left = Math.max(MARGIN, x - rect.width);
     if (top + rect.height > window.innerHeight - MARGIN) top = Math.max(MARGIN, window.innerHeight - rect.height - MARGIN);
-    focusItem(0);
+    if (!keepFocus) focusItem(0);
+  }
+
+  // With keepFocus, the item the arrow keys are on (none until one is pressed).
+  let highlighted: number | null = $state(null);
+
+  function onFieldKeydown(e: KeyboardEvent) {
+    if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+    const enabled = items.flatMap((item, i) => (item.disabled ? [] : [i]));
+    const step = (by: number) => {
+      const at = highlighted === null ? (by > 0 ? -1 : 0) : enabled.indexOf(highlighted);
+      highlighted = enabled[(at + by + enabled.length) % enabled.length] ?? null;
+    };
+    if (e.key === 'ArrowDown') step(1);
+    else if (e.key === 'ArrowUp') step(-1);
+    else if (e.key === 'Home') highlighted = enabled[0] ?? null;
+    else if (e.key === 'End') highlighted = enabled.at(-1) ?? null;
+    else if ((e.key === 'Enter' || e.key === ' ') && highlighted !== null) choose(items[highlighted]);
+    else {
+      onClose();
+      // Any other key is typed into the field as usual.
+      if (e.key !== 'Escape' && e.key !== 'Enter') return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
   }
 
   onMount(() => {
@@ -64,11 +94,13 @@
     window.addEventListener('scroll', close, true);
     window.addEventListener('resize', close);
     window.addEventListener('blur', close);
+    if (keepFocus) window.addEventListener('keydown', onFieldKeydown, true);
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('scroll', close, true);
       window.removeEventListener('resize', close);
       window.removeEventListener('blur', close);
+      window.removeEventListener('keydown', onFieldKeydown, true);
     };
   });
 
@@ -164,11 +196,13 @@
   use:portal
   role="menu"
   tabindex="-1"
+  data-keep-focus={keepFocus || undefined}
   class="fixed z-[100] min-w-48 rounded-lg border border-neutral-200 bg-white py-1 text-sm shadow-xl
     dark:border-neutral-700 dark:bg-neutral-900"
   style:left="{left}px"
   style:top="{top}px"
   onkeydown={onKeydown}
+  onmousedown={(e) => keepFocus && e.preventDefault()}
   oncontextmenu={(e) => e.preventDefault()}
 >
   {#each items as item, index}
@@ -227,8 +261,11 @@
         data-level="0"
         data-index={index}
         disabled={item.disabled}
-        class={itemClass(item)}
-        onpointerenter={() => (openSubmenu = null)}
+        class="{itemClass(item)} {highlighted === index ? 'bg-neutral-100 dark:bg-neutral-800' : ''}"
+        onpointerenter={() => {
+          openSubmenu = null;
+          highlighted = null;
+        }}
         onclick={() => choose(item)}
       >
         {@render itemContent(item)}

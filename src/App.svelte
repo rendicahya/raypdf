@@ -3,6 +3,7 @@
   import ThemeToggle from './components/ThemeToggle.svelte';
   import UpdateToast from './components/UpdateToast.svelte';
   import DownloadToast from './components/DownloadToast.svelte';
+  import TextFieldMenu from './components/TextFieldMenu.svelte';
   import FeatureGrid from './components/FeatureGrid.svelte';
   import Faq from './components/Faq.svelte';
   import { editorStore, activeDocument } from './stores/editor';
@@ -163,7 +164,7 @@
   });
 </script>
 
-<!-- The browser's own right-click menu never shows, text fields included: there's the app's menu or none. -->
+<!-- The browser's own right-click menu never shows: there's the app's menu (TextFieldMenu for text fields) or none. -->
 <svelte:window oncontextmenu={(e) => e.preventDefault()} />
 
 <main
@@ -178,6 +179,7 @@
 >
   <UpdateToast />
   <DownloadToast />
+  <TextFieldMenu />
 
   {#if isPageDragging}
     <div class="pointer-events-none fixed inset-4 z-50 flex items-center justify-center rounded-3xl border-4

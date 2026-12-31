@@ -247,7 +247,7 @@ components/
 - VerifyResults (the Verify choice on the front page; checks every added PDF in place)
 - ThemeToggle, FullscreenToggle, UpdateToast, DownloadToast (every download goes through `downloadBlob` in `lib/utils/download.ts`, which shows it)
 - PlacedBox (a movable, resizable item on a page: shapes, images), ItemSelection (several items selected together), ShapeGraphic, CropOverlay, UnlockPdf, OcrStatus
-- ContextMenu (reusable right-click menu; used by PageSidebar and PDFViewer, icons in `lib/utils/menuIcons.ts`). Where the app has no menu, none shows: App blocks the browser's own everywhere, text fields included
+- ContextMenu (reusable right-click menu; used by PageSidebar and PDFViewer, icons in `lib/utils/menuIcons.ts`). Where the app has no menu, none shows: App blocks the browser's own everywhere. TextFieldMenu (mounted by App before anything else, so its window listeners run first) gives every text field Cut, Copy, Paste, and Select all through ContextMenu's `keepFocus` mode: the field never loses focus, since a text box or comment commits on blur (`lib/utils/textField.ts`)
 
 lib/
 
