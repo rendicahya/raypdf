@@ -7,7 +7,13 @@ import { applyRedactions } from './redact';
 import type { WatermarkOptions } from '../watermark/visible';
 import { protectSignature } from '../watermark/protect';
 import { drawTextBox, embedTextFont, hexToRgb } from './textRender';
-import { carryEarlierTags, embedVerificationRecord, extractVerificationRecord, knownTags } from './verification';
+import {
+  carryEarlierTags,
+  embedVerificationRecord,
+  extractVerificationRecord,
+  knownTags,
+  type VerificationRecord,
+} from './verification';
 import { embedHighlightAnnotations } from './highlight';
 import { drawPageLabels, type PageNumberSettings } from './pageNumbers';
 import { headerFooterDate, pageLabels, type HeaderFooterSettings } from './headerFooter';
@@ -18,6 +24,7 @@ import { stackOrder } from '../utils/stacking';
 import { EditableItemRecorder, markEditableItems, removeEditableItems } from './editableItems';
 import { imageFor } from '../../stores/images';
 import { keepItemsEditable } from '../../stores/exportOptions';
+import { breather } from '../utils/breather';
 import { downloadBlob } from '../utils/download';
 import { get } from 'svelte/store';
 import type {
@@ -292,17 +299,55 @@ function textDrawer(
  * copy of the original bytes.
  */
 export async function exportSignedPdf(params: ExportParams): Promise<Uint8Array> {
+  const { onlyPages, protection = {} } = params;
+  const finished = await finishDocument(params);
+  if (onlyPages !== undefined) return savePages(finished, onlyPages, protection);
+  applyProtection(finished.pdfDoc, protection);
+  return finished.pdfDoc.save(SAVE_OPTIONS);
+}
+
+/** A document with everything drawn onto it, not yet protected or written out. */
+interface FinishedDocument {
+  pdfDoc: PDFDocument;
+  record: Omit<VerificationRecord, 'v'>;
+}
+
+async function finishDocument(params: ExportParams): Promise<FinishedDocument> {
   // Parsed only for coordinate mapping — freed afterwards, since a large PDF
   // would otherwise stay in memory once per export.
   const pdfjsDoc = await loadPdf(params.pdfFile);
   try {
-    return await exportWithPdfjs(params, pdfjsDoc);
+    return await drawEverything(params, pdfjsDoc);
   } finally {
     pdfjsDoc.destroy();
   }
 }
 
-async function exportWithPdfjs(params: ExportParams, pdfjsDoc: PdfDocument): Promise<Uint8Array> {
+/**
+ * Writes some of a finished document's pages (1-indexed, in this order) as a
+ * PDF of their own. copyPages carries a page's finished content over as-is,
+ * so this is just a trim, not a separate render pass, and leaves the document
+ * ready for the next pages. It doesn't carry over the source document's Info
+ * dict, so the record needs re-embedding on the new doc.
+ */
+async function savePages(
+  { pdfDoc, record }: FinishedDocument,
+  pages: number[],
+  protection: SaveProtection,
+): Promise<Uint8Array> {
+  const subsetDoc = await PDFDocument.create();
+  const copiedPages = await subsetDoc.copyPages(
+    pdfDoc,
+    pages.map((p) => p - 1),
+  );
+  copiedPages.forEach((page) => subsetDoc.addPage(page));
+  markEditableItems(subsetDoc);
+  embedVerificationRecord(subsetDoc, record);
+  applyProtection(subsetDoc, protection);
+  return subsetDoc.save(SAVE_OPTIONS);
+}
+
+async function drawEverything(params: ExportParams, pdfjsDoc: PdfDocument): Promise<FinishedDocument> {
   const {
     pdfFile,
     documentId,
@@ -318,8 +363,6 @@ async function exportWithPdfjs(params: ExportParams, pdfjsDoc: PdfDocument): Pro
     highlights = [],
     shapes = [],
     images = [],
-    onlyPages,
-    protection = {},
     formValues = {},
     pageNumbers = null,
     headerFooter = null,
@@ -408,7 +451,7 @@ async function exportWithPdfjs(params: ExportParams, pdfjsDoc: PdfDocument): Pro
   // small local-only record the Verify page can read back later. See
   // lib/pdf/verification.ts for what this does and doesn't guarantee.
   const earlier = extractVerificationRecord(pdfDoc);
-  const verificationRecord = {
+  const record: FinishedDocument['record'] = {
     documentId,
     documentName: pdfFile.name,
     signedAt: signedAt.toISOString(),
@@ -416,28 +459,8 @@ async function exportWithPdfjs(params: ExportParams, pdfjsDoc: PdfDocument): Pro
     // Signatures from an earlier save carry the id the document had then.
     earlierTags: earlier ? knownTags(earlier) : undefined,
   };
-  embedVerificationRecord(pdfDoc, verificationRecord);
-
-  // Extracting a subset of pages happens last, after every placement/redaction/
-  // text/rotation has already been drawn onto the full document — copyPages
-  // carries a page's finished content over as-is, so this is just a trim,
-  // not a separate render pass. copyPages doesn't carry over the source
-  // document's Info dict, so the record needs re-embedding on the new doc.
-  if (onlyPages !== undefined) {
-    const subsetDoc = await PDFDocument.create();
-    const copiedPages = await subsetDoc.copyPages(
-      pdfDoc,
-      onlyPages.map((p) => p - 1),
-    );
-    copiedPages.forEach((page) => subsetDoc.addPage(page));
-    markEditableItems(subsetDoc);
-    embedVerificationRecord(subsetDoc, verificationRecord);
-    applyProtection(subsetDoc, protection);
-    return subsetDoc.save(SAVE_OPTIONS);
-  }
-
-  applyProtection(pdfDoc, protection);
-  return pdfDoc.save(SAVE_OPTIONS);
+  embedVerificationRecord(pdfDoc, record);
+  return { pdfDoc, record };
 }
 
 // Field appearances are already brought up to date by fillFormFields, which
@@ -581,21 +604,25 @@ export function hasDocumentEdits(doc: PdfDocumentState): boolean {
 /**
  * Splits one document into one PDF per page, each with everything placed on
  * it, and bundles them into a single ZIP. Complements `exportSignedPdf`'s
- * `onlyPages`, which does the same for just one page.
+ * `onlyPages`, which does the same for just one page. Everything is drawn
+ * once, then the pages are split off: exporting the document again for each
+ * page took over a minute for a few hundred pages.
  */
 export async function exportPagesAsZip(
   doc: PdfDocumentState,
   settings: ExportSettings,
-  protection?: SaveProtection,
+  protection: SaveProtection = {},
   onProgress?: (done: number, total: number) => void,
 ): Promise<Blob> {
   const zip = new JSZip();
 
+  const breathe = breather();
   onProgress?.(0, doc.pageCount);
+  const finished = await finishDocument(documentExportParams(doc, settings));
   for (let page = 1; page <= doc.pageCount; page++) {
-    const bytes = await exportSignedPdf(documentExportParams(doc, settings, { onlyPages: [page], protection }));
-    zip.file(pageOnlyFileName(doc.file.name, page), bytes);
+    zip.file(pageOnlyFileName(doc.file.name, page), await savePages(finished, [page], protection));
     onProgress?.(page, doc.pageCount);
+    await breathe();
   }
 
   return zip.generateAsync({ type: 'blob' });

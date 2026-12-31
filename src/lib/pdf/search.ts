@@ -2,6 +2,7 @@ import type { PdfDocument } from './loader';
 import { getTotalRotation } from './loader';
 import { renderTextLayer, cancelTextLayer } from './textLayer';
 import { selectionToBoxes, type Box } from './highlight';
+import { breather } from '../utils/breather';
 
 /**
  * Find-in-document (Ctrl+F). Matching is case-insensitive and treats any run
@@ -124,12 +125,7 @@ export async function findMatchBoxes(
 ): Promise<{ page: number; rects: Box[] }[]> {
   // Measuring thousands of matches is slow, so the work gives the browser a
   // frame every so often, letting the progress show and the page respond.
-  let lastYield = performance.now();
-  const breathe = async () => {
-    if (performance.now() - lastYield < 40) return;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    lastYield = performance.now();
-  };
+  const breathe = breather();
 
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');
