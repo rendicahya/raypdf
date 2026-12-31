@@ -30,9 +30,9 @@
   const toolButtonClass = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors';
 
   const zoomPercent = $derived(Math.round(($editorStore.renderScale / DEFAULT_RENDER_SCALE) * 100));
-  const pageNumbers = $derived(
-    $activeDocument ? Array.from({ length: $activeDocument.pageCount }, (_, i) => i + 1) : [],
-  );
+  // Its own $derived, so an edit doesn't go through the page list again.
+  const pageCount = $derived($activeDocument?.pageCount ?? 0);
+  const pageNumbers = $derived(Array.from({ length: pageCount }, (_, i) => i + 1));
 
   // Move is the default, non-click-driven mode: no tool is on, the canvas
   // shows a hand/grab cursor, and dragging existing signatures/text/
@@ -341,12 +341,12 @@
           text-neutral-500 hover:bg-neutral-100 focus:outline-none focus:ring-1 focus:ring-blue-400
           disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent
           dark:text-neutral-400 dark:hover:bg-neutral-800"
-        disabled={($activeDocument?.pageCount ?? 1) <= 1}
+        disabled={pageCount <= 1}
         value={$activeDocument?.pageNumber}
         onchange={(e) => editorStore.goToPage(Number((e.target as HTMLSelectElement).value))}
       >
         {#each pageNumbers as pageNumber (pageNumber)}
-          <option value={pageNumber}>Page {pageNumber} / {$activeDocument?.pageCount}</option>
+          <option value={pageNumber}>Page {pageNumber} / {pageCount}</option>
         {/each}
       </select>
       <button
@@ -354,7 +354,7 @@
         aria-label="Next page"
         use:tooltip={'Next page (→)'}
         class={iconButtonClass}
-        disabled={($activeDocument?.pageNumber ?? 1) >= ($activeDocument?.pageCount ?? 1)}
+        disabled={($activeDocument?.pageNumber ?? 1) >= pageCount}
         onclick={() => editorStore.nextPage()}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">

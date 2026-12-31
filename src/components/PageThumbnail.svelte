@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { renderPageToCanvas, type PdfDocument } from '../lib/pdf/loader';
 
   interface Props {
@@ -20,6 +19,8 @@
     /** This page's redaction boxes, in editor pixels at `renderScale`, drawn black over the thumbnail. */
     redactions: { x: number; y: number; width: number; height: number }[];
     renderScale: number;
+    /** Whether it's near the visible part of the list; it's only drawn while it is. */
+    nearView: boolean;
   }
 
   let {
@@ -34,32 +35,16 @@
     onSelect,
     redactions,
     renderScale,
+    nearView,
   }: Props = $props();
 
   // The page's size in editor pixels, worked out from the last finished
   // render, so the boxes can be placed as percentages of the thumbnail.
   let pageSize: { width: number; height: number } | null = $state(null);
 
-  let buttonEl: HTMLButtonElement;
   let canvasEl: HTMLCanvasElement;
   let error = $state(false);
   let rendered = $state(false);
-  let nearView = $state(false);
-
-  // Thumbnails render only once they're scrolled near the sidebar's visible
-  // area, so a 300-page PDF doesn't render 300 pages up front. The margin
-  // starts the next few just before they come into view.
-  onMount(() => {
-    const root = buttonEl.closest('[data-thumbnail-scroll]');
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        nearView = entry.isIntersecting;
-      },
-      { root, rootMargin: '600px 0px' },
-    );
-    observer.observe(buttonEl);
-    return () => observer.disconnect();
-  });
 
   // What's currently drawn, so scrolling a thumbnail back into view, or a
   // page edit that only moved this page, doesn't render it again.
@@ -89,15 +74,9 @@
         error = true;
       });
   });
-
-  // Keep the current page's thumbnail in view as the user pages through a long document.
-  $effect(() => {
-    if (isActive) buttonEl?.scrollIntoView({ block: 'nearest' });
-  });
 </script>
 
 <button
-  bind:this={buttonEl}
   type="button"
   class="flex w-full flex-col items-center gap-1 rounded-lg border-2 p-1 transition-colors"
   class:border-blue-500={isActive}

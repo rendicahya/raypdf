@@ -5,6 +5,7 @@
   import { pageKeysOf } from '../lib/pdf/pageKeys';
   import { getTotalRotation, isPasswordError, type PdfDocument } from '../lib/pdf/loader';
   import UnlockPdf from './UnlockPdf.svelte';
+  import { watchNearView } from '../lib/utils/nearView';
   import { editorStore, activeDocument } from '../stores/editor';
   import { placeRequest } from '../stores/pageScroll';
 
@@ -281,30 +282,8 @@
 
   // Mount pages within about a screen of the view, by slot key: a slot
   // keeps its key when its page moves.
-  let nearView: Set<string> = $state(new Set());
-
-  function trackVisibility(node: HTMLElement, key: string) {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        const next = new Set(nearView);
-        if (entry.isIntersecting) next.add(key);
-        else next.delete(key);
-        nearView = next;
-      },
-      { root: node.closest('[data-pdf-scroll-container]'), rootMargin: '100% 50%' },
-    );
-    observer.observe(node);
-    return {
-      destroy() {
-        observer.disconnect();
-        if (nearView.has(key)) {
-          const next = new Set(nearView);
-          next.delete(key);
-          nearView = next;
-        }
-      },
-    };
-  }
+  let nearView: ReadonlySet<string> = $state.raw(new Set());
+  const trackVisibility = watchNearView('[data-pdf-scroll-container]', '100% 50%', (near) => (nearView = near));
 </script>
 
 {#if error}

@@ -24,6 +24,7 @@
   import { downloadSelectedPagesPdf } from '../lib/pdf/export';
   import { downloadPagesAsImages, type PageImageFormat } from '../lib/pdf/pageImages';
   import { tooltip } from '../lib/utils/tooltip';
+  import { watchNearView } from '../lib/utils/nearView';
   import PageThumbnail from './PageThumbnail.svelte';
   import HeadingList from './HeadingList.svelte';
   import ContextMenu, { type ContextMenuItem } from './ContextMenu.svelte';
@@ -81,6 +82,7 @@
     if (id !== loadedId) {
       pdfDoc = null;
       loadedFile = null;
+      made = new Set();
     }
     error = null;
     getCachedPdf(id, file)
@@ -108,6 +110,26 @@
   const pageKeys = $derived(loadedFile ? pageKeysOf(loadedFile, pageNumbers.length) : []);
   const activePageNumber = $derived($activeDocument?.pageNumber ?? 1);
   const activeRotation = $derived($activeDocument?.rotation ?? 0);
+
+  // Only thumbnails that have been near the visible part of the list exist:
+  // the others are an empty box of the same size, so a 500-page PDF doesn't
+  // build and draw 500 of them up front. The margin starts the next few just
+  // before they come into view. Once made they stay, drawing and focus included.
+  let nearView: ReadonlySet<string> = $state.raw(new Set());
+  let made: ReadonlySet<string> = $state.raw(new Set());
+  const trackThumbnail = watchNearView('[data-thumbnail-scroll]', '600px 0px', (near) => {
+    nearView = near;
+    if ([...near].some((key) => !made.has(key))) made = new Set([...made, ...near]);
+  });
+
+  // Keep the current page's thumbnail in view as the user pages through a long document.
+  function keepInView(node: HTMLElement, isActive: () => boolean) {
+    $effect(() => {
+      if (isActive()) node.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  const renderScale = $derived($editorStore.renderScale);
 
   // Each page's redaction boxes, so the thumbnails show them blacked out.
   const NO_BOXES: never[] = [];
@@ -827,14 +849,17 @@
       {#if pageError}
         <p class="col-span-full text-xs text-red-600 dark:text-red-400">{pageError}</p>
       {/if}
-      {#each pageNumbers as pageNumber, i (pageKeys[i] ?? pageNumber)}
+      {#each pageNumbers as pageNumber, i (pageKeys[i] ?? String(pageNumber))}
         {@const isActive = pageNumber === activePageNumber}
+        {@const key = pageKeys[i] ?? String(pageNumber)}
         <div
           role="listitem"
           data-page-thumb={pageNumber}
           draggable={!busy && pageNumbers.length > 1}
           class="group relative cursor-grab active:cursor-grabbing"
           class:opacity-40={draggedSet.has(pageNumber)}
+          use:trackThumbnail={key}
+          use:keepInView={() => isActive}
           ondragstart={(e) => onDragStart(e, pageNumber)}
           ondragover={(e) => onDragOver(e, pageNumber)}
           ondrop={onDrop}
@@ -847,43 +872,52 @@
           {#if showIndicator(pageNumber)}
             <div class="pointer-events-none absolute {indicatorBefore} rounded bg-blue-500"></div>
           {/if}
-          <PageThumbnail
-            {pdfDoc}
-            {pageNumber}
-            pageKey={pageKeys[i] ?? ''}
-            rotation={activeRotation}
-            {isActive}
-            isSelected={selectedSet.has(pageNumber)}
-            {placeholderAspect}
-            scale={thumbScale}
-            onSelect={(e) => onThumbnailClick(e, pageNumber)}
-            redactions={redactionsByPage.get(pageNumber) ?? NO_BOXES}
-            renderScale={$editorStore.renderScale}
-          />
+          {#if made.has(key)}
+            <PageThumbnail
+              {pdfDoc}
+              {pageNumber}
+              pageKey={pageKeys[i] ?? ''}
+              rotation={activeRotation}
+              {isActive}
+              isSelected={selectedSet.has(pageNumber)}
+              {placeholderAspect}
+              scale={thumbScale}
+              onSelect={(e) => onThumbnailClick(e, pageNumber)}
+              redactions={redactionsByPage.get(pageNumber) ?? NO_BOXES}
+              {renderScale}
+              nearView={nearView.has(key)}
+            />
 
-          <!-- Selection checkbox: on hover, and on every page once a selection exists. -->
-          <input
-            type="checkbox"
-            aria-label="Select page {pageNumber}"
-            use:tooltip={'Select this page (or Ctrl/Shift-click pages)'}
-            class="absolute bottom-1.5 left-2 h-3.5 w-3.5 cursor-pointer rounded border-neutral-300 text-blue-600
-              transition-opacity focus:ring-blue-500 dark:border-neutral-600 {selecting
-              ? 'opacity-100'
-              : 'opacity-0 group-hover:opacity-100 focus:opacity-100'}"
-            checked={selectedSet.has(pageNumber)}
-            disabled={busy}
-            onclick={(e) => {
-              e.stopPropagation();
-              if (e.shiftKey && anchor !== null) {
-                selected = [...new Set([...selected, ...range(anchor, pageNumber)])].sort((a, b) => a - b);
-              } else {
-                togglePage(pageNumber);
-              }
-              // A range can leave an already-selected box ticked, which the
-              // browser just unticked — put it back in line with the state.
-              e.currentTarget.checked = selected.includes(pageNumber);
-            }}
-          />
+            <!-- Selection checkbox: on hover, and on every page once a selection exists. -->
+            <input
+              type="checkbox"
+              aria-label="Select page {pageNumber}"
+              use:tooltip={'Select this page (or Ctrl/Shift-click pages)'}
+              class="absolute bottom-1.5 left-2 h-3.5 w-3.5 cursor-pointer rounded border-neutral-300 text-blue-600
+                transition-opacity focus:ring-blue-500 dark:border-neutral-600 {selecting
+                ? 'opacity-100'
+                : 'opacity-0 group-hover:opacity-100 focus:opacity-100'}"
+              checked={selectedSet.has(pageNumber)}
+              disabled={busy}
+              onclick={(e) => {
+                e.stopPropagation();
+                if (e.shiftKey && anchor !== null) {
+                  selected = [...new Set([...selected, ...range(anchor, pageNumber)])].sort((a, b) => a - b);
+                } else {
+                  togglePage(pageNumber);
+                }
+                // A range can leave an already-selected box ticked, which the
+                // browser just unticked — put it back in line with the state.
+                e.currentTarget.checked = selected.includes(pageNumber);
+              }}
+            />
+          {:else}
+            <!-- The same box as a PageThumbnail that isn't drawn yet. -->
+            <div class="flex w-full flex-col items-center gap-1 border-2 border-transparent p-1">
+              <div class="w-full rounded bg-white shadow-sm" style:aspect-ratio={String(placeholderAspect)}></div>
+              <span class="text-[11px] text-neutral-500 dark:text-neutral-400">{pageNumber}</span>
+            </div>
+          {/if}
 
           {#if pageNumber === pageNumbers.length && showIndicator(pageNumber + 1)}
             <div class="pointer-events-none absolute {indicatorAfter} rounded bg-blue-500"></div>
