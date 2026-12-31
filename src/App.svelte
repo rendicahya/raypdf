@@ -163,6 +163,9 @@
   });
 </script>
 
+<!-- The browser's own right-click menu never shows, text fields included: there's the app's menu or none. -->
+<svelte:window oncontextmenu={(e) => e.preventDefault()} />
+
 <main
   class="min-h-screen"
   class:flex={readyForEditor}

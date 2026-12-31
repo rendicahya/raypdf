@@ -1524,7 +1524,7 @@
 
   function onDocumentContextMenu(e: MouseEvent) {
     const target = e.target as HTMLElement;
-    // Text fields keep the browser's own menu (spelling, paste, …).
+    // No menu over text fields (App keeps the browser's own away).
     if (target.closest('input, textarea, select')) return;
     e.preventDefault();
     // Screenshot and area recognition own every click on the page.
