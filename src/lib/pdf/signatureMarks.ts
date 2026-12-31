@@ -1,6 +1,6 @@
 import type { PdfDocument } from './loader';
 import { distinctImages, imageCanvas, pageImages } from './embeddedImages';
-import { readInvisible } from '../watermark/invisible';
+import { MIN_MARKED_SIDE, readMark } from '../watermark/read';
 
 /** An invisible watermark found in a document's signatures. */
 export interface SignatureMark {
@@ -10,11 +10,6 @@ export interface SignatureMark {
   /** The pages with such a signature, in order. */
   pages: number[];
 }
-
-/** Smaller pictures (in pixels) can't hold a mark. */
-const MIN_SIDE = 24;
-/** Larger ones (scans, mostly) are shrunk before they're read, to save time; a mark survives that. */
-const MAX_PIXELS = 3_000_000;
 
 /**
  * Reads the invisible watermark (lib/watermark/invisible.ts) of every picture
@@ -30,9 +25,8 @@ export async function findSignatureMarks(
     onProgress?.(n, pdfDoc.numPages);
     const page = await pdfDoc.getPage(n);
     for (const image of distinctImages(await pageImages(page, page.rotate))) {
-      if (Math.min(image.pixelWidth, image.pixelHeight) < MIN_SIDE) continue;
-      const pixels = await imageCanvas(page, image).then(readablePixels).catch(() => null);
-      const payload = pixels && readInvisible(pixels).payload;
+      if (Math.min(image.pixelWidth, image.pixelHeight) < MIN_MARKED_SIDE) continue;
+      const payload = await imageCanvas(page, image).then(readMark).catch(() => null);
       if (!payload) continue;
       const key = `${payload.documentTag} ${payload.signedAt.getTime()}`;
       const mark = marks.get(key);
@@ -42,19 +36,4 @@ export async function findSignatureMarks(
     page.cleanup();
   }
   return [...marks.values()];
-}
-
-function readablePixels(canvas: HTMLCanvasElement): ImageData | null {
-  const scale = Math.sqrt(MAX_PIXELS / (canvas.width * canvas.height));
-  let source = canvas;
-  if (scale < 1) {
-    source = document.createElement('canvas');
-    source.width = Math.round(canvas.width * scale);
-    source.height = Math.round(canvas.height * scale);
-    const ctx = source.getContext('2d');
-    if (!ctx) return null;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(canvas, 0, 0, source.width, source.height);
-  }
-  return source.getContext('2d')?.getImageData(0, 0, source.width, source.height) ?? null;
 }

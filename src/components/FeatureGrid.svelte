@@ -32,6 +32,7 @@
         'Choose the watermark text, add the date and time, and set its position, color, size, and opacity.',
         'Save the watermark texts you use often and reuse them in one click.',
         'A second, invisible watermark ties each signature to its document.',
+        'Uploading a signature copied out of a signed PDF shows a warning.',
       ],
       illustration: 'A signature copied from Contract.pdf into Invoice.pdf still shows Contract.pdf in its watermark',
       paths: ['M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z', 'M9 13c1-2 2-2 3 0s2 2 3 0'],

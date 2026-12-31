@@ -3,7 +3,8 @@
  * protected for, and when) in the signature image itself, so it can be read
  * back from a saved PDF. Independent of the visible watermark, and of
  * everything else in the app: pixels in, pixels out. Export hides it
- * (protect.ts) and the Verify page reads it (lib/pdf/signatureMarks.ts);
+ * (protect.ts); the Verify page (lib/pdf/signatureMarks.ts) and the signature
+ * upload (SignatureCreator) read it, both through read.ts;
  * findInvisible, which looks for it in a screenshot, isn't used by the app yet.
  *
  * How it works. The image is divided into a grid of nearly square blocks,

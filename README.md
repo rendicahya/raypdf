@@ -99,6 +99,7 @@ It is **not** a replacement for PKI-based digital signatures.
 
 - Every signature saved with RayPDF also carries a watermark you can't see, hidden in the background of its image: the start of the document's ID and the time it was saved, to the minute (not the signer's name). There's nothing to set up. **Verify it** reads it back.
 - It stays with the signature image when the PDF is compressed, merged, or split, and when the image is lifted out into another file. Heavily compressed or shrunk photos of a signature can lose it, and so does an image whose background is cleaned to white, a screenshot, or a printed and scanned page. A signature image made from one that already carries the mark can't be marked again reliably.
+- **A copied signature gets a warning**: upload an image that already carries the mark as your signature, and RayPDF says it was copied from a signed PDF, and when that was signed, before saving it. You can still use it if it's your own. The image has to be the whole signature, as lifted out of the PDF, not a screenshot of the page.
 - The scheme is open, so it isn't proof: someone determined can remove a mark, or write one.
 
 ### Import from Markdown

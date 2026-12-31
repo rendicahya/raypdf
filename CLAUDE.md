@@ -215,7 +215,7 @@ Opacity should be configurable.
 
 # Invisible Watermark
 
-`lib/watermark/invisible.ts`: DCT patterns in the paper of the signature image, pixels in, pixels out, completely independent from the visible watermark and replaceable. The payload is the first 48 bits of the document ID (`documentTag`) and the time to the minute; a signer's name doesn't fit. `protectSignature` (`protect.ts`) puts both watermarks on for export, always, with no setting. `findSignatureMarks` (`lib/pdf/signatureMarks.ts`) reads it from every picture on a PDF's pages for VerifyResults.
+`lib/watermark/invisible.ts`: DCT patterns in the paper of the signature image, pixels in, pixels out, completely independent from the visible watermark and replaceable. The payload is the first 48 bits of the document ID (`documentTag`) and the time to the minute; a signer's name doesn't fit. `protectSignature` (`protect.ts`) puts both watermarks on for export, always, with no setting. `findSignatureMarks` (`lib/pdf/signatureMarks.ts`) reads it from every picture on a PDF's pages for VerifyResults, and SignatureCreator reads it from an uploaded signature (`readFileMark`) to warn, never block, when that was copied from a signed PDF; both go through `read.ts`.
 
 It survives Save compressed for typed, drawn, and flat scanned signatures; a large photo can lose it at High. It doesn't survive a background cleaned to white, and it's a hint, not proof: never claim it shows the pages are unedited. `findInvisible` (screenshots) isn't used by the app yet.
 

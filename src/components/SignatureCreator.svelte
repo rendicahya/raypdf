@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { portal } from '../lib/utils/portal';
   import { signatureStore } from '../stores/signature';
   import { labelFromFileName } from '../lib/signature/db';
@@ -10,6 +10,8 @@
     renderTypedSignature,
     type SignatureFont,
   } from '../lib/signature/create';
+  import { readFileMark } from '../lib/watermark/read';
+  import { formatTimestamp } from '../lib/watermark/visible';
   import { isFileAccepted, formatFileSize, MAX_SIGNATURE_SIZE_BYTES } from '../lib/utils/fileValidation';
 
   interface Props {
@@ -164,9 +166,14 @@
   // ── Upload ──────────────────────────────────────────────────────────────
   let isDragOver = $state(false);
   let fileInput: HTMLInputElement | undefined = $state();
+  /** An upload that was lifted out of a signed PDF: it waits for the user to say it's theirs. */
+  let markedUpload: { file: File; signedAt: Date } | null = $state(null);
+  let closed = false;
+  onDestroy(() => (closed = true));
 
   async function uploadFile(file: File | undefined) {
-    if (!file) return;
+    if (!file || saving) return;
+    markedUpload = null;
     if (!isFileAccepted(file, 'image/*')) {
       error = 'Please choose an image file.';
       return;
@@ -175,6 +182,18 @@
       error = `"${file.name}" is ${formatFileSize(file.size)}. The limit is ${formatFileSize(MAX_SIGNATURE_SIZE_BYTES)}.`;
       return;
     }
+    saving = true;
+    error = null;
+    const mark = await readFileMark(file);
+    saving = false;
+    // Cancelled while it was being read.
+    if (closed) return;
+    if (mark) markedUpload = { file, signedAt: mark.signedAt };
+    else await addUpload(file);
+  }
+
+  async function addUpload(file: File) {
+    if (saving) return;
     saving = true;
     error = null;
     try {
@@ -239,6 +258,7 @@
             onclick={() => {
               mode = tab.value;
               error = null;
+              markedUpload = null;
             }}
           >
             {tab.label}
@@ -374,6 +394,30 @@
           input.value = '';
         }}
       />
+    {/if}
+
+    {#if markedUpload}
+      {@const { file, signedAt } = markedUpload}
+      <div
+        role="alert"
+        class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900
+          dark:bg-amber-950/50 dark:text-amber-200"
+      >
+        <p class="font-semibold">This signature was copied from a signed PDF</p>
+        <p class="mt-1">
+          "{file.name}" carries the invisible watermark of a document signed with RayPDF on {formatTimestamp(signedAt)}.
+          Only use it if it's your own signature. Even then, a new scan or the original image is better: with this copy,
+          Verify may not be able to tell which document you signed.
+        </p>
+        <div class="mt-2 flex justify-end gap-3 font-medium">
+          <button type="button" class="hover:underline" disabled={saving} onclick={() => fileInput?.click()}>
+            Choose another image
+          </button>
+          <button type="button" class="hover:underline" disabled={saving} onclick={() => addUpload(file)}>
+            It's mine, use it
+          </button>
+        </div>
+      </div>
     {/if}
 
     {#if error}
