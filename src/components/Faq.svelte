@@ -122,7 +122,7 @@
             fill="none"
             stroke="currentColor"
             stroke-width="2"
-            class="h-4 w-4 shrink-0 text-neutral-400 transition-transform group-open:rotate-180"
+            class="h-4 w-4 shrink-0 text-neutral-500 dark:text-neutral-400 transition-transform group-open:rotate-180"
           >
             <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
           </svg>

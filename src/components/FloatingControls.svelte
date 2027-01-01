@@ -73,7 +73,9 @@
     'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100 ' +
     'disabled:cursor-not-allowed disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800';
   // Add image is a file picker, not a tool, but looks like the ToolButtons beside it.
-  const toolButtonClass = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors';
+  const toolButtonClass =
+    'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-neutral-200 text-neutral-600 ' +
+    'transition-colors hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800';
 
   const zoomPercent = $derived(Math.round(($editorStore.renderScale / DEFAULT_RENDER_SCALE) * 100));
   // Its own $derived, so an edit doesn't go through the page list again.
@@ -159,6 +161,7 @@
 
   // Add image: the picked image is placed on the current page (PDFViewer
   // picks it up from pendingImage), selected, ready to move and resize.
+  let imageInput: HTMLInputElement | undefined = $state();
   let imageError: string | null = $state(null);
   let imageErrorTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -596,19 +599,19 @@
         <circle cx="16" cy="8" r="5" />
       </ToolButton>
 
-      <label
+      <button
+        type="button"
         aria-label="Add image"
         use:tooltip={'Add image: place a picture or logo on the page (or drop an image file onto a page)'}
-        class="{toolButtonClass} cursor-pointer border-neutral-200 text-neutral-600 hover:bg-neutral-100
-          dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800"
+        class={toolButtonClass}
+        onclick={() => imageInput?.click()}
       >
-        <input type="file" accept={IMAGE_ACCEPT} class="hidden" onchange={onImagePicked} />
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
           <rect x="3" y="4" width="18" height="16" rx="2" />
           <circle cx="9" cy="10" r="2" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M21 16l-5-5-9 9" />
         </svg>
-      </label>
+      </button>
 
       <ToolButton
         label="Redact"
@@ -654,6 +657,8 @@
       </ToolButton>
     </div>
   </div>
+  <!-- Outside the row of tools, whose children are counted. -->
+  <input bind:this={imageInput} type="file" accept={IMAGE_ACCEPT} class="hidden" onchange={onImagePicked} />
   {#if ocrMenu}
     <ContextMenu x={ocrMenu.x} y={ocrMenu.y} items={ocrMenuItems} onClose={closeOcrMenu} above />
   {/if}

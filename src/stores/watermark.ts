@@ -9,6 +9,22 @@ import type { WatermarkOptions } from '../lib/watermark/visible';
  * always stays in IndexedDB (see Principles in README.md).
  */
 
+/**
+ * Whether the watermark was never set up: then it starts with the document's
+ * name and the date, rather than empty, so a signature is protected from the
+ * start. Someone who already wrote a text of their own keeps exactly that.
+ * Read before the stores below, which save their values as they're created.
+ */
+const neverSetUp = (() => {
+  try {
+    if (localStorage.getItem('signy:includeDocumentName') !== null) return false;
+    const text: unknown = JSON.parse(localStorage.getItem('signy:watermarkText') ?? '""');
+    return typeof text !== 'string' || text.trim() === '';
+  } catch {
+    return true;
+  }
+})();
+
 /** Custom text (multi-line) the user wants overlaid onto the signature at export time. */
 export const watermarkText = persistedWritable<string>('watermarkText', '');
 
@@ -30,8 +46,12 @@ export function removeSavedWatermarkText(text: string): void {
   savedWatermarkTexts.update((list) => list.filter((t) => t !== text));
 }
 
+/** Whether the name of the document being signed is part of the watermark. */
+export const includeDocumentName = persistedWritable<boolean>('includeDocumentName', neverSetUp);
+
 /** Whether to stamp the current date/time onto the signature at export time. */
-export const includeTimestamp = persistedWritable<boolean>('includeTimestamp', false);
+export const includeTimestamp = persistedWritable<boolean>('includeTimestamp', neverSetUp);
+if (neverSetUp) includeTimestamp.set(true); // saved as off by earlier versions, where that was the start
 
 export type WatermarkPosition =
   | 'top-left'
@@ -48,7 +68,9 @@ export type WatermarkPosition =
 export const watermarkPosition = persistedWritable<WatermarkPosition>('watermarkPosition', 'center');
 
 /** Watermark font size, as a ratio of the signature image's height. Controlled by a slider in the UI. */
-export const watermarkFontScale = persistedWritable<number>('watermarkFontScale', 0.12);
+export const watermarkFontScale = persistedWritable<number>('watermarkFontScale', 0.18);
+// The start in earlier versions, too small to read on a wide signature.
+if (neverSetUp) watermarkFontScale.update((scale) => (scale === 0.12 ? 0.18 : scale));
 
 export const WATERMARK_FONT_SCALE_MIN = 0.06;
 export const WATERMARK_FONT_SCALE_MAX = 0.24;
@@ -60,10 +82,14 @@ export const watermarkColor = persistedWritable<string>('watermarkColor', '#0000
 /** Watermark opacity, 0 (invisible) to 1 (fully opaque). Controlled by a slider in the UI. */
 export const watermarkOpacity = persistedWritable<number>('watermarkOpacity', 0.25);
 
-/** The current settings, as passed to applyVisibleWatermark (lib/watermark/visible.ts) by export and screenshots. */
+/**
+ * The current settings, as passed to applyVisibleWatermark (lib/watermark/visible.ts)
+ * by export and screenshots, which add the `documentName` they're for.
+ */
 export function currentWatermarkOptions(): WatermarkOptions {
   return {
     customText: get(watermarkText),
+    includeDocumentName: get(includeDocumentName),
     includeTimestamp: get(includeTimestamp),
     position: get(watermarkPosition),
     fontScale: get(watermarkFontScale),

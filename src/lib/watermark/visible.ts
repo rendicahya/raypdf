@@ -10,14 +10,15 @@ import type { WatermarkPosition } from '../../stores/watermark';
 export interface WatermarkOptions {
   /** Free-text watermark typed by the user; supports multiple lines. */
   customText?: string;
+  /** Add the name of the document being signed as a line (`documentName`), controlled by a checkbox in the UI. */
+  includeDocumentName?: boolean;
+  /** The document's file name, filled in per document by export and the previews. */
+  documentName?: string;
   /** Stamp the current date/time as an extra line, controlled by a checkbox in the UI. */
   includeTimestamp?: boolean;
   /** Where the text sits on top of the signature image. Defaults to 'center'. */
   position?: WatermarkPosition;
-  /** Optional metadata reserved for future automatic watermarking (v0.2). */
-  signerName?: string;
-  documentName?: string;
-  documentId?: string;
+  /** The time to stamp; now when not given. */
   timestamp?: Date;
   /** 0 (invisible) – 1 (fully opaque). */
   opacity?: number;
@@ -34,6 +35,15 @@ export function formatTimestamp(date: Date): string {
   return `${datePart}, ${timePart}`;
 }
 
+const MAX_NAME_LENGTH = 40;
+
+/** A file name as a watermark line: no ".pdf", and a long one shortened in the middle, since the end often tells versions apart. */
+export function documentNameLine(fileName: string): string {
+  const name = Array.from(fileName.replace(/\.pdf$/i, '').trim());
+  if (name.length <= MAX_NAME_LENGTH) return name.join('');
+  return `${name.slice(0, 24).join('').trimEnd()}…${name.slice(-15).join('').trimStart()}`;
+}
+
 /** Exported so the editor can render a live preview that matches the exported watermark. */
 export function buildWatermarkLines(opts: WatermarkOptions): string[] {
   const lines: string[] = [];
@@ -45,6 +55,11 @@ export function buildWatermarkLines(opts: WatermarkOptions): string[] {
         .map((line) => line.trim())
         .filter(Boolean),
     );
+  }
+
+  if (opts.includeDocumentName && opts.documentName) {
+    const name = documentNameLine(opts.documentName);
+    if (name) lines.push(name);
   }
 
   if (opts.includeTimestamp) {
@@ -60,6 +75,23 @@ export function parsePosition(position: WatermarkPosition = 'center') {
   const vertical = vAlign === 'top' || vAlign === 'bottom' ? vAlign : 'center';
   const horizontal = hAlign === 'left' || hAlign === 'right' ? hAlign : 'center';
   return { vertical, horizontal } as const;
+}
+
+/** The space kept around the watermark text, for a signature this tall. */
+export function watermarkPadding(height: number): number {
+  return height * 0.06;
+}
+
+let measuring: CanvasRenderingContext2D | null = null;
+
+/** The font size for the lines: `wanted`, or smaller if the longest one wouldn't fit across the signature. */
+export function fitWatermarkSize(lines: string[], width: number, height: number, wanted: number): number {
+  measuring ??= document.createElement('canvas').getContext('2d');
+  if (!measuring || lines.length === 0) return wanted;
+  measuring.font = '100px sans-serif';
+  const widest = Math.max(...lines.map((line) => measuring!.measureText(line).width)) / 100;
+  const room = width - 2 * watermarkPadding(height);
+  return widest > 0 && room > 0 ? Math.min(wanted, room / widest) : wanted;
 }
 
 /**
@@ -84,9 +116,10 @@ export async function drawVisibleWatermark(
 
   if (lines.length > 0) {
     const opacity = opts.opacity ?? 0.25;
-    const fontSize = Math.max(10, Math.round(canvas.height * (opts.fontScale ?? 0.12)));
+    const wanted = Math.max(10, canvas.height * (opts.fontScale ?? 0.12));
+    const fontSize = fitWatermarkSize(lines, canvas.width, canvas.height, wanted);
     const lineHeight = fontSize * 1.2;
-    const padding = Math.round(canvas.height * 0.06);
+    const padding = Math.round(watermarkPadding(canvas.height));
     const { vertical, horizontal } = parsePosition(opts.position);
 
     ctx.save();

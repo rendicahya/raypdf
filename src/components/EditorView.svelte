@@ -216,9 +216,9 @@
       aria-label={$pageSidebarOpen ? 'Hide page panel' : 'Show page panel'}
       title={`${$pageSidebarOpen ? 'Hide page panel' : 'Show page panel'} (${sidebarShortcutLabel})`}
       class="absolute top-1/2 flex -translate-y-1/2 items-center justify-center rounded-r-md
-        {$narrowScreen ? 'z-[68] h-14 w-6' : 'z-20 h-10 w-4'} border border-l-0 border-neutral-200 bg-white text-neutral-400 shadow-sm transition-[left]
+        {$narrowScreen ? 'z-[68] h-14 w-6' : 'z-20 h-10 w-4'} border border-l-0 border-neutral-200 bg-white text-neutral-500 shadow-sm transition-[left]
         hover:bg-neutral-100 hover:text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900
-        dark:text-neutral-500 dark:hover:bg-neutral-800"
+        dark:text-neutral-400 dark:hover:bg-neutral-800"
       style:left={$pageSidebarOpen
         ? $narrowScreen
           ? `min(${$pageSidebarWidth}px, 80vw)`
@@ -274,8 +274,8 @@
         aria-label={$toolPanelOpen ? 'Hide tool options' : 'Show tool options'}
         use:tooltip={$toolPanelOpen ? 'Hide tool options' : 'Show tool options'}
         class="absolute top-1/2 z-20 flex h-10 w-4 -translate-y-1/2 items-center justify-center rounded-l-md
-          border border-r-0 border-neutral-200 bg-white text-neutral-400 shadow-sm hover:bg-neutral-100
-          hover:text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-500
+          border border-r-0 border-neutral-200 bg-white text-neutral-500 shadow-sm hover:bg-neutral-100
+          hover:text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400
           dark:hover:bg-neutral-800"
         style:right={$toolPanelOpen ? `${TOOL_PANEL_WIDTH}px` : '0'}
         onclick={() => toolPanelOpen.update((open) => !open)}

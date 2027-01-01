@@ -13,6 +13,7 @@
   } from '../lib/pdf/markdown';
   import { parsePageRange, formatPageRange } from '../lib/utils/pageRange';
   import { tooltip } from '../lib/utils/tooltip';
+  import { modal } from '../lib/utils/modal';
 
   interface Props {
     /** The pages picked in the thumbnails, or null for every page. */
@@ -78,35 +79,19 @@
     downloadMarkdown(markdown, doc.file.name);
   }
 
-  function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closeMarkdownExport();
-    }
-    // App's shortcuts (tools, undo, zoom) aren't for the page behind.
-    e.stopPropagation();
-  }
-
-  // Focus starts inside, so Escape and the keys typed here stay here.
-  function focusOnMount(node: HTMLElement) {
-    node.focus();
-  }
-
   const segment = (active: boolean) =>
     `rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
       active
         ? 'bg-white text-neutral-800 shadow-sm dark:bg-neutral-700 dark:text-neutral-100'
-        : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100'
+        : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
     }`;
 
   const headingClass = ['', 'text-2xl', 'text-xl', 'text-lg', 'text-base', 'text-sm', 'text-sm'];
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4"
   role="presentation"
-  onkeydown={onKeydown}
   onpointerdown={(e) => {
     if (e.target === e.currentTarget) closeMarkdownExport();
   }}
@@ -118,7 +103,7 @@
     aria-modal="true"
     aria-labelledby="markdown-export-title"
     tabindex="-1"
-    use:focusOnMount
+    use:modal={closeMarkdownExport}
   >
     <div class="flex items-center gap-3 border-b border-neutral-200 px-5 py-3 dark:border-neutral-800">
       <div class="min-w-0 flex-1">
@@ -174,7 +159,7 @@
                 {chosenPages ? 'border-neutral-200 dark:border-neutral-700' : 'border-red-400'}"
               bind:value={rangeText}
             />
-            <span class="text-neutral-400">of {pageCount}</span>
+            <span class="text-neutral-500 dark:text-neutral-400">of {pageCount}</span>
           {/if}
         </div>
       {/if}
@@ -267,7 +252,7 @@
             {:else}
               <p class={block.list ? 'relative pl-6' : ''}>
                 {#if block.list}
-                  <span class="absolute left-0 text-neutral-400">{block.list === '-' ? '•' : block.list}</span>
+                  <span class="absolute left-0 text-neutral-500 dark:text-neutral-400">{block.list === '-' ? '•' : block.list}</span>
                 {/if}
                 {#each displayRuns(block.runs, $markdownFormatting) as run, j (j)}
                   {#if run.bold && run.italic}<strong><em>{run.text}</em></strong>
@@ -283,7 +268,7 @@
     </div>
 
     <div class="flex items-center gap-2 border-t border-neutral-200 px-5 py-3 dark:border-neutral-800">
-      <span class="flex-1 text-xs text-neutral-400">
+      <span class="flex-1 text-xs text-neutral-500 dark:text-neutral-400">
         {#if source && chosenPages && blocks.length > 0}
           {words.toLocaleString()} {words === 1 ? 'word' : 'words'}. Headers, footers, and page numbers left out.
         {/if}

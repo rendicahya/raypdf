@@ -37,6 +37,6 @@
         ></button>
       {/each}
     </div>
-    <p class="mt-2 text-xs text-neutral-400">Used for the next highlight. Underlines and strikethroughs are always black.</p>
+    <p class="mt-2 text-xs text-neutral-500 dark:text-neutral-400">Used for the next highlight. Underlines and strikethroughs are always black.</p>
   </div>
 </div>

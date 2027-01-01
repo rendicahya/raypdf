@@ -3,7 +3,9 @@
 
   interface Props {
     title: string;
-    subtitle?: string;
+    /** What the button drawn in the card says; the whole card does the same. */
+    buttonLabel: string;
+    subtitle: string;
     accept?: string;
     /** Allow selecting/dropping more than one file at once. */
     multiple?: boolean;
@@ -16,7 +18,8 @@
 
   let {
     title,
-    subtitle = 'Drag & drop or click to browse',
+    buttonLabel,
+    subtitle,
     accept = '',
     multiple = false,
     errorMessage = 'That file type is not supported.',
@@ -71,19 +74,34 @@
 
 <button
   type="button"
-  class="group flex h-64 w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed
-    border-neutral-300 bg-neutral-50 p-8 text-center transition-colors hover:border-neutral-400 hover:bg-neutral-100
-    dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-neutral-600 dark:hover:bg-neutral-800"
-  class:border-blue-500={isDragging}
-  class:bg-blue-50={isDragging}
-  class:border-red-400={!!error}
+  class="group flex min-h-64 w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-8
+    text-center shadow-sm transition-colors {isDragging
+    ? 'border-blue-500 bg-blue-50 dark:bg-blue-950'
+    : `bg-white hover:border-blue-400 hover:bg-blue-50/50 dark:bg-neutral-900 dark:hover:border-blue-500 dark:hover:bg-blue-950/30 ${
+        error ? 'border-red-400' : 'border-blue-300 dark:border-blue-800'
+      }`}"
   ondragover={(e) => { e.preventDefault(); isDragging = true; }}
   ondragleave={() => (isDragging = false)}
   ondrop={onDrop}
   onclick={() => inputEl.click()}
 >
-  <span class="text-lg font-medium">{title}</span>
-  <span class="text-sm text-neutral-500 dark:text-neutral-400">{subtitle}</span>
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.5"
+    class="h-10 w-10 text-blue-600 transition-transform group-hover:-translate-y-0.5 dark:text-blue-400"
+  >
+    <path stroke-linecap="round" stroke-linejoin="round" d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5" />
+    <path stroke-linecap="round" stroke-linejoin="round" d="M12 17v-5.5m0 0L9.75 13.75M12 11.5l2.25 2.25" />
+  </svg>
+  <span class="text-lg font-semibold">{title}</span>
+  <span
+    class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors group-hover:bg-blue-700"
+  >
+    {buttonLabel}
+  </span>
+  <span class="text-sm text-neutral-600 dark:text-neutral-400">{subtitle}</span>
   {#if error}
     <span class="text-sm text-red-600 dark:text-red-400">{error}</span>
   {/if}

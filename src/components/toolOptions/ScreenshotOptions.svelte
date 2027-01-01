@@ -17,7 +17,7 @@
     'flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ' +
     (on
       ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-700 dark:text-neutral-100'
-      : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200');
+      : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200');
 </script>
 
 <div>
@@ -64,7 +64,7 @@
           </button>
         {/each}
       </div>
-      <p class="mt-1 text-neutral-400">Higher is sharper, but makes a bigger image.</p>
+      <p class="mt-1 text-neutral-500 dark:text-neutral-400">Higher is sharper, but makes a bigger image.</p>
     </div>
 
     <label class="flex items-start gap-2">

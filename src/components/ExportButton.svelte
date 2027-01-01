@@ -280,7 +280,7 @@
 {#snippet heading(label: string, divider: boolean)}
   <div
     role="presentation"
-    class="px-3 pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-400
+    class="px-3 pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400
       {divider ? 'mt-1 border-t border-neutral-200 dark:border-neutral-700' : ''}"
   >
     {label}
@@ -341,7 +341,7 @@
     onclick={onPrint}
   >
     {#if busy.print}
-      <svg viewBox="0 0 24 24" fill="none" class="h-3.5 w-3.5 animate-spin text-neutral-400">
+      <svg viewBox="0 0 24 24" fill="none" class="h-3.5 w-3.5 animate-spin text-neutral-500 dark:text-neutral-400">
         <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" opacity="0.25" />
         <path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M21 12a9 9 0 0 0-9-9" />
       </svg>
@@ -368,7 +368,7 @@
       {@render heading('PDF', false)}
       <div class="px-3 py-2 text-sm text-neutral-700 dark:text-neutral-200">
         <span class="block">{busy.compress ? 'Compressing…' : 'Save compressed'}</span>
-        <span class="block text-xs text-neutral-400">Smaller file: images are scaled down and re-encoded</span>
+        <span class="block text-xs text-neutral-500 dark:text-neutral-400">Smaller file: images are scaled down and re-encoded</span>
         <div class="mt-1.5 flex gap-1.5">
           {#each Object.entries(COMPRESSION_LEVELS) as [level, settings] (level)}
             <button
@@ -451,7 +451,7 @@
           onclick={onOpenMergeDialog}
         >
           <span class="block">{busy.merge ? 'Merging…' : 'Merge all into one PDF'}</span>
-          <span class="block text-xs text-neutral-400">
+          <span class="block text-xs text-neutral-500 dark:text-neutral-400">
             Every open document ({$editorStore.documents.length}) in one file; pick the order first
           </span>
         </button>
@@ -471,13 +471,13 @@
         }}
       >
         <span class="block">{busy.images ? 'Saving images…' : 'Save all images'}</span>
-        <span class="block text-xs text-neutral-400">Every picture in the PDF at full resolution (ZIP)</span>
+        <span class="block text-xs text-neutral-500 dark:text-neutral-400">Every picture in the PDF at full resolution (ZIP)</span>
       </button>
 
       <div class="flex items-center gap-2 px-3 py-2 text-sm text-neutral-700 dark:text-neutral-200">
         <span class="min-w-0 flex-1">
           <span class="block">{busy.pageImages ? 'Rendering pages…' : 'Save pages as images'}</span>
-          <span class="block text-xs text-neutral-400">
+          <span class="block text-xs text-neutral-500 dark:text-neutral-400">
             {($activeDocument?.pageCount ?? 1) > 1 ? 'One image per page (ZIP)' : 'The page as one image'}
           </span>
         </span>
@@ -514,7 +514,7 @@
         }}
       >
         <span class="block">{busy.docx ? 'Converting…' : 'Save as Word (.docx)'}</span>
-        <span class="block text-xs text-neutral-400">Editable text and pictures; tables and columns may shift</span>
+        <span class="block text-xs text-neutral-500 dark:text-neutral-400">Editable text and pictures; tables and columns may shift</span>
       </button>
 
       {@render heading('Text', true)}
@@ -529,7 +529,7 @@
         }}
       >
         <span class="block">Save as Markdown (.md)</span>
-        <span class="block text-xs text-neutral-400">Preview first, then save or copy</span>
+        <span class="block text-xs text-neutral-500 dark:text-neutral-400">Preview first, then save or copy</span>
       </button>
 
       <div class="mt-1 flex flex-col gap-2 border-t border-neutral-200 px-3 py-2 pt-3 dark:border-neutral-700">
@@ -590,7 +590,7 @@
                 type="button"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                 use:tooltip={showPassword ? 'Hide password' : 'Show password'}
-                class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-neutral-400
+                class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-neutral-500 dark:text-neutral-400
                   hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
                 onclick={() => (showPassword = !showPassword)}
               >
@@ -603,7 +603,7 @@
                 </svg>
               </button>
             </div>
-            <span class="text-[11px] leading-snug text-neutral-400">
+            <span class="text-[11px] leading-snug text-neutral-500 dark:text-neutral-400">
               Saved PDFs will ask for it. It isn't stored, and there is no way to recover it.
             </span>
           </div>

@@ -179,7 +179,7 @@
         use:wheelRange
         oninput={(e) => onValue(valueOf(e))}
       />
-      <span class="w-9 text-right tabular-nums text-neutral-400">{shown}</span>
+      <span class="w-9 text-right tabular-nums text-neutral-500 dark:text-neutral-400">{shown}</span>
     </span>
   </label>
 {/snippet}

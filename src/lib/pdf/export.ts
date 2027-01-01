@@ -4,7 +4,7 @@ import { loadPdf, getTotalRotation, type PdfDocument } from './loader';
 import { fillFormFields, type FormValues } from './forms';
 import { stripEmbeddedScripts } from './sanitize';
 import { applyRedactions } from './redact';
-import type { WatermarkOptions } from '../watermark/visible';
+import { buildWatermarkLines, type WatermarkOptions } from '../watermark/visible';
 import { protectSignature } from '../watermark/protect';
 import { drawTextBox, embedTextFont, hexToRgb } from './textRender';
 import {
@@ -109,7 +109,7 @@ export function documentExportParams(
     placements: signed ? doc.placedSignatures : undefined,
     renderScale: settings.renderScale,
     rotation: doc.rotation,
-    watermark: settings.watermark,
+    watermark: settings.watermark && { ...settings.watermark, documentName: doc.file.name },
     stripScripts: settings.stripScripts,
     redactions: doc.redactions,
     texts: doc.texts,
@@ -455,7 +455,8 @@ async function drawEverything(params: ExportParams, pdfjsDoc: PdfDocument): Prom
     documentId,
     documentName: pdfFile.name,
     signedAt: signedAt.toISOString(),
-    watermarkText: watermark?.customText?.trim() || undefined,
+    // Only what a signature really carries; the time has a field of its own.
+    watermarkText: (watermark && drawSignature && buildWatermarkLines({ ...watermark, includeTimestamp: false }).join('\n')) || undefined,
     // Signatures from an earlier save carry the id the document had then.
     earlierTags: earlier ? knownTags(earlier) : undefined,
   };

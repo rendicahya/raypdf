@@ -69,7 +69,7 @@
     <span class="flex items-center gap-2">
       <input type="range" {min} {max} step="1" class="w-28 accent-teal-600" {value} use:wheelRange
         oninput={(e) => onValue(valueOf(e))} />
-      <span class="w-9 text-right tabular-nums text-neutral-400">{shown}</span>
+      <span class="w-9 text-right tabular-nums text-neutral-500 dark:text-neutral-400">{shown}</span>
     </span>
   </label>
 {/snippet}
@@ -90,7 +90,7 @@
       : 'Turn on, or change any option below, to add numbers to this document.'}
   </p>
 
-  <div class="mt-4 flex flex-col gap-4 text-xs text-neutral-600 dark:text-neutral-300" class:opacity-60={!on}>
+  <div class="mt-4 flex flex-col gap-4 text-xs text-neutral-600 dark:text-neutral-300" class:opacity-80={!on}>
     <div class="flex items-start justify-between gap-2">
       <span class="pt-1">Position</span>
       <!-- A small page with a spot for each position. -->
@@ -156,7 +156,7 @@
       />
     </label>
     {#if style.fromPage > 1}
-      <p class="-mt-3 text-neutral-400">
+      <p class="-mt-3 text-neutral-500 dark:text-neutral-400">
         Pages 1{style.fromPage > 2 ? ` to ${style.fromPage - 1}` : ''} stay unnumbered; page {style.fromPage} shows
         "{pageNumberLabel(style, style.fromPage, pageCount)}".
       </p>

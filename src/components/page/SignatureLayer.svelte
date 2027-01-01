@@ -1,16 +1,7 @@
 <script lang="ts">
   import { editorStore, type PlacedSignature } from '../../stores/editor';
   import { signatureStore, resolveSignature } from '../../stores/signature';
-  import {
-    watermarkText,
-    includeTimestamp,
-    watermarkPosition,
-    watermarkFontScale,
-    watermarkColor,
-    watermarkOpacity,
-    type WatermarkPosition,
-  } from '../../stores/watermark';
-  import { buildWatermarkLines } from '../../lib/watermark/visible';
+  import SignatureWatermark from '../SignatureWatermark.svelte';
   import { tooltip } from '../../lib/utils/tooltip';
   import { arrowStep, clamp } from '../../lib/utils/boxGeometry';
   import { getPageContext } from './pageContext.svelte';
@@ -41,19 +32,6 @@
 
   const page = getPageContext();
   const selection = page.selection;
-
-  // Live preview of the watermark text, kept in sync with the export logic in lib/watermark/visible.ts.
-  const previewLines = $derived(buildWatermarkLines({ customText: $watermarkText, includeTimestamp: $includeTimestamp }));
-
-  function positionToFlex(position: WatermarkPosition) {
-    const [v, h] = position.split('-') as [string, string | undefined];
-    const justifyContent = v === 'top' ? 'flex-start' : v === 'bottom' ? 'flex-end' : 'center';
-    const alignItems = h === 'left' ? 'flex-start' : h === 'right' ? 'flex-end' : 'center';
-    const textAlign = h === 'left' ? 'left' : h === 'right' ? 'right' : 'center';
-    return { justifyContent, alignItems, textAlign };
-  }
-
-  const previewAlign = $derived(positionToFlex($watermarkPosition));
 
   // Looked up fresh by id on every step, since the store emits a new object on every pointermove.
   const sigById = (id: string) => signatures.find((s) => s.id === id);
@@ -253,22 +231,7 @@
     >
       <img src={image.previewUrl} alt="Placed signature" draggable="false" class="h-full w-full select-none object-contain" />
 
-      {#if previewLines.length > 0}
-        <div
-          class="pointer-events-none absolute inset-0 flex select-none flex-col overflow-hidden leading-tight"
-          style:font-size="{sig.height * $watermarkFontScale}px"
-          style:color={$watermarkColor}
-          style:opacity={$watermarkOpacity}
-          style:padding="{sig.height * 0.06}px"
-          style:justify-content={previewAlign.justifyContent}
-          style:align-items={previewAlign.alignItems}
-          style:text-align={previewAlign.textAlign}
-        >
-          {#each previewLines as line}
-            <div>{line}</div>
-          {/each}
-        </div>
-      {/if}
+      <SignatureWatermark width={sig.width} height={sig.height} />
 
       {#if isSelected}
         <div

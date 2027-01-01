@@ -21,7 +21,7 @@
       type="button"
       aria-label={closeLabel}
       use:tooltip={closeLabel}
-      class="flex h-6 w-6 items-center justify-center rounded-md text-neutral-400 transition-colors
+      class="flex h-6 w-6 items-center justify-center rounded-md text-neutral-500 dark:text-neutral-400 transition-colors
         hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
       onclick={onClose}
     >

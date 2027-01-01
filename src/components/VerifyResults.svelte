@@ -144,7 +144,7 @@
 {/snippet}
 
 <div class="flex w-full flex-col gap-3">
-  <p class="text-center text-xs text-neutral-400 dark:text-neutral-500">
+  <p class="text-center text-xs text-neutral-500 dark:text-neutral-400">
     Checks for the record RayPDF (or Signy, its earlier name) adds when it saves a PDF, and for the invisible watermark in
     its signatures, which says which document each one was made for. Neither is a cryptographic guarantee: they don't
     show whether the pages were edited afterward.

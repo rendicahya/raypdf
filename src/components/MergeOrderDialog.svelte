@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { modal } from '../lib/utils/modal';
 
   interface DocEntry {
     id: string;
@@ -41,12 +42,19 @@
     [next[index], next[index + 1]] = [next[index + 1], next[index]];
     order = next;
   }
+
+  // Closing it while the merge runs wouldn't stop the merge.
+  function close() {
+    if (!merging) onCancel();
+  }
 </script>
 
 <div class="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4">
   <div
     class="flex max-h-[80vh] w-full max-w-md flex-col rounded-2xl border border-neutral-200 bg-white p-5 shadow-xl
-      dark:border-neutral-800 dark:bg-neutral-900"
+      outline-none dark:border-neutral-800 dark:bg-neutral-900"
+    use:modal={close}
+    tabindex="-1"
     role="dialog"
     aria-modal="true"
     aria-labelledby="merge-order-title"
@@ -63,7 +71,7 @@
         <li
           class="flex items-center gap-2 rounded-lg bg-neutral-50 px-2 py-1.5 text-sm dark:bg-neutral-800"
         >
-          <span class="w-5 shrink-0 text-right text-xs tabular-nums text-neutral-400">{index + 1}</span>
+          <span class="w-5 shrink-0 text-right text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{index + 1}</span>
           <span class="min-w-0 flex-1 truncate">{doc.name}</span>
           <div class="flex shrink-0 items-center gap-0.5">
             <button

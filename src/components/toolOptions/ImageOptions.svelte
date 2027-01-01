@@ -77,7 +77,7 @@
       {/if}
     </div>
     {#if stored}
-      <p class="mt-1 text-center text-xs text-neutral-400">{stored.width} × {stored.height} pixels</p>
+      <p class="mt-1 text-center text-xs text-neutral-500 dark:text-neutral-400">{stored.width} × {stored.height} pixels</p>
     {/if}
 
     <div class="mt-4 flex flex-col gap-4 text-xs text-neutral-600 dark:text-neutral-300">
@@ -94,7 +94,7 @@
             value={widthPt}
             oninput={(e) => resize(valueOf(e), 'width')}
           />
-          <span class="text-neutral-400">×</span>
+          <span class="text-neutral-500 dark:text-neutral-400">×</span>
           <input
             type="number"
             aria-label="Height in points"
@@ -105,10 +105,10 @@
             value={heightPt}
             oninput={(e) => resize(valueOf(e), 'height')}
           />
-          <span class="text-neutral-400">pt</span>
+          <span class="text-neutral-500 dark:text-neutral-400">pt</span>
         </span>
       </div>
-      <p class="-mt-2 text-neutral-400">Width and height keep the picture's proportions.</p>
+      <p class="-mt-2 text-neutral-500 dark:text-neutral-400">Width and height keep the picture's proportions.</p>
 
       <label class="flex items-center justify-between gap-2">
         <span>Opacity</span>
@@ -123,7 +123,7 @@
             use:wheelRange
             oninput={(e) => editorStore.updateImage(image.id, { opacity: valueOf(e) / 100 })}
           />
-          <span class="w-9 text-right tabular-nums text-neutral-400">{Math.round(image.opacity * 100)}%</span>
+          <span class="w-9 text-right tabular-nums text-neutral-500 dark:text-neutral-400">{Math.round(image.opacity * 100)}%</span>
         </span>
       </label>
 

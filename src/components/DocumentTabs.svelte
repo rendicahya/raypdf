@@ -3,8 +3,9 @@
   import { flip } from 'svelte/animate';
   import { editorStore, activeDocument } from '../stores/editor';
   import { clearCachedPdf } from '../lib/pdf/docCache';
-  import { hasDocumentEdits, hasUnsavedWork } from '../lib/pdf/export';
+  import { hasUnsavedWork } from '../lib/pdf/export';
   import { portal } from '../lib/utils/portal';
+  import { modal } from '../lib/utils/modal';
   import { showAddDocumentsMessage } from '../stores/addDocuments';
 
   function selectDocument(id: string) {
@@ -53,6 +54,8 @@
   }
 
   function onTabKeydown(e: KeyboardEvent, id: string) {
+    // The × inside the tab takes its own keys.
+    if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       selectDocument(id);
@@ -302,6 +305,18 @@
     closeMenu();
   }
 
+  // A name too long for its tab is cut in the middle, not at the end, which is
+  // where "contract_2026_v2" and "contract_2026_final" differ. ".pdf" is left
+  // out, since every tab has it; the tooltip shows the whole name.
+  const NAME_TAIL = 6;
+  const SHORT_NAME = 14;
+
+  function tabName(fileName: string): { start: string; end: string } {
+    const name = Array.from(fileName.replace(/\.pdf$/i, '') || fileName);
+    if (name.length <= SHORT_NAME) return { start: name.join(''), end: '' };
+    return { start: name.slice(0, -NAME_TAIL).join(''), end: name.slice(-NAME_TAIL).join('') };
+  }
+
   const ACTIVE_TAB_CLASS =
     'border-neutral-200 bg-neutral-100 text-neutral-900 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100';
   const INACTIVE_TAB_CLASS =
@@ -323,16 +338,19 @@
     {@const isActive = doc.id === $activeDocument?.id}
     {@const isDragging = doc.id === draggingId}
     {@const isPicked = selectedIds.includes(doc.id)}
+    {@const unsaved = hasUnsavedWork(doc)}
+    {@const name = tabName(doc.file.name)}
     <div
       animate:flip={{ duration: isDragging ? 0 : 150 }}
       data-tab-id={doc.id}
       role="tab"
       tabindex="0"
       aria-selected={isActive || isPicked}
-      title={$editorStore.documents.length > 1
-        ? `${doc.file.name} (drag to reorder, Ctrl+click or Shift+click to select several)`
-        : doc.file.name}
-      class="group flex min-w-0 max-w-[10rem] shrink-0 cursor-pointer touch-pan-x select-none items-center gap-1.5
+      aria-label="{doc.file.name}{unsaved ? ', unsaved changes' : ''}"
+      title="{doc.file.name}{unsaved ? '\nUnsaved changes' : ''}{$editorStore.documents.length > 1
+        ? '\nDrag to reorder, Ctrl+click or Shift+click to select several'
+        : ''}"
+      class="group flex min-w-20 touch:min-w-28 max-w-[10rem] shrink-0 cursor-pointer touch-pan-x select-none items-center gap-1.5
         rounded-t-lg border border-b-0 px-3 py-1.5 text-xs transition-colors
         {isActive ? ACTIVE_TAB_CLASS : isPicked ? PICKED_TAB_CLASS : INACTIVE_TAB_CLASS}
         {isPicked ? 'shadow-[inset_0_2px_0_0_rgb(59_130_246)]' : ''}
@@ -345,25 +363,18 @@
       onmousedown={onTabMouseDown}
       onauxclick={(e) => onTabAuxClick(e, doc.id)}
     >
-      {#if doc.placedSignatures.length > 0 || hasDocumentEdits(doc)}
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          aria-label="Signed and/or redacted"
-          class="h-3 w-3 shrink-0 text-emerald-500"
-        >
-          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-        </svg>
+      {#if unsaved}
+        <span data-unsaved class="h-2 w-2 shrink-0 rounded-full bg-blue-500"></span>
       {/if}
-      <span class="min-w-0 flex-1 truncate">{doc.file.name}</span>
+      <span class="flex min-w-0 flex-1 whitespace-pre"
+        ><span class="truncate">{name.start}</span><span class="shrink-0">{name.end}</span></span
+      >
       <button
         type="button"
         aria-label="Close {doc.file.name}"
         class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-sm leading-none
-          text-neutral-400 opacity-0 touch:opacity-100 transition-opacity hover:bg-red-100 hover:text-red-600
-          group-hover:opacity-100 dark:hover:bg-red-950/50"
+          text-neutral-500 dark:text-neutral-400 opacity-0 touch:opacity-100 transition-opacity hover:bg-red-100 hover:text-red-600
+          focus-visible:opacity-100 group-hover:opacity-100 dark:hover:bg-red-950/50"
         onclick={(e) => closeDocument(e, doc.id)}
       >
         ×
@@ -462,6 +473,7 @@
     <div
       class="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-xl
         dark:border-neutral-800 dark:bg-neutral-900"
+      use:modal={cancelClose}
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="close-tab-title"
@@ -484,6 +496,7 @@
       <div class="mt-5 flex justify-end gap-2">
         <button
           type="button"
+          data-autofocus
           class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 hover:bg-neutral-100
             dark:text-neutral-300 dark:hover:bg-neutral-800"
           onclick={cancelClose}

@@ -12,6 +12,8 @@
 
   const findShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘F' : 'Ctrl+F';
 
+  let addInput: HTMLInputElement | undefined = $state();
+
   async function onAddDocument(e: Event) {
     const input = e.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
@@ -31,19 +33,21 @@
     <div class="flex min-w-0 flex-1 items-end gap-1 self-stretch overflow-x-auto max-sm:order-last max-sm:basis-full">
       <DocumentTabs />
 
-      <label
-        class="sticky right-0 z-10 flex shrink-0 cursor-pointer items-center justify-center rounded-t-lg border
+      <button
+        type="button"
+        class="sticky right-0 z-10 flex shrink-0 items-center justify-center rounded-t-lg border
           border-b-0 border-neutral-200 bg-white px-3 py-1.5 text-neutral-500 transition-colors hover:bg-neutral-100
           hover:text-neutral-800 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:bg-neutral-800
           dark:hover:text-neutral-100"
         aria-label="Add document"
         title="Add another PDF or Markdown file"
+        onclick={() => addInput?.click()}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14" />
         </svg>
-        <input type="file" accept={DOCUMENT_ACCEPT} multiple class="hidden" onchange={onAddDocument} />
-      </label>
+      </button>
+      <input bind:this={addInput} type="file" accept={DOCUMENT_ACCEPT} multiple class="hidden" onchange={onAddDocument} />
       <DriveButton variant="icon" onFiles={addDocumentFiles} onError={showAddDocumentsMessage} />
     </div>
 

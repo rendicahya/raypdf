@@ -7,6 +7,13 @@ body {
   height: 100%;
 }
 
+/* Tailwind's own placeholder gray is too faint to read comfortably. */
+@layer base {
+  :is(input, textarea)::placeholder {
+    @apply text-neutral-500 dark:text-neutral-400;
+  }
+}
+
 /*
  * While Alt is held, a drag on a page draws a selection box (ItemSelection's
  * startsMarquee), so the page shows a crosshair everywhere that drag starts.

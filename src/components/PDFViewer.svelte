@@ -1429,7 +1429,10 @@
         signaturesOnCurrentPage.map(async (placement) => {
           const blob = resolveSignature($signatureStore, placement.signatureId)?.blob;
           if (!blob) return null;
-          if (!watermarked.has(blob)) watermarked.set(blob, applyVisibleWatermark(blob, currentWatermarkOptions()));
+          if (!watermarked.has(blob)) {
+            const watermark = { ...currentWatermarkOptions(), documentName: doc.file.name };
+            watermarked.set(blob, applyVisibleWatermark(blob, watermark));
+          }
           return { ...placement, image: await watermarked.get(blob)! };
         }),
       )

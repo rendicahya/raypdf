@@ -38,7 +38,7 @@
         class="flex items-center justify-center gap-1.5 rounded-md px-2 py-1 font-medium transition-colors
           {$pageTextTab === tab.value
           ? 'bg-white text-teal-700 shadow-sm dark:bg-neutral-900 dark:text-teal-300'
-          : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'}"
+          : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200'}"
         onclick={() => pageTextTab.set(tab.value)}
       >
         {tab.label}

@@ -211,7 +211,7 @@
           use:wheelRange
           oninput={(e) => set({ strokeWidth: valueOf(e) })}
         />
-        <span class="w-9 text-right tabular-nums text-neutral-400">
+        <span class="w-9 text-right tabular-nums text-neutral-500 dark:text-neutral-400">
           {style.strokeWidth === 0 ? 'None' : `${style.strokeWidth}pt`}
         </span>
       </span>
@@ -278,7 +278,7 @@
           use:wheelRange
           oninput={(e) => set({ opacity: valueOf(e) / 100 })}
         />
-        <span class="w-9 text-right tabular-nums text-neutral-400">{Math.round(style.opacity * 100)}%</span>
+        <span class="w-9 text-right tabular-nums text-neutral-500 dark:text-neutral-400">{Math.round(style.opacity * 100)}%</span>
       </span>
     </label>
   </div>

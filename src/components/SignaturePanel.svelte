@@ -5,6 +5,7 @@
   import { clickToPlaceMode } from '../stores/clickToPlace';
   import {
     watermarkText,
+    includeDocumentName,
     includeTimestamp,
     watermarkPosition,
     watermarkFontScale,
@@ -22,7 +23,6 @@
     removeSavedWatermarkText,
   } from '../stores/watermark';
   import { tooltip } from '../lib/utils/tooltip';
-  import { buildWatermarkLines, parsePosition } from '../lib/watermark/visible';
   import { fitWithinBox } from '../lib/signature/layout';
   import { getCachedPdf } from '../lib/pdf/docCache';
   import { boxToRatio, placementFromRatioForDocument } from '../lib/pdf/placement';
@@ -32,6 +32,7 @@
   import { signatureSize } from '../stores/editorGeometry';
   import { SIGNATURE_DRAG_TYPE, SIGNATURE_GRAB_TYPE, grabFraction } from '../lib/signature/layout';
   import SignatureCreator from './SignatureCreator.svelte';
+  import SignatureWatermark from './SignatureWatermark.svelte';
 
   interface Props {
     onClose: () => void;
@@ -41,16 +42,9 @@
 
   const sig = $derived($signatureStore);
 
-  // Live preview of the watermark that export.ts / applyVisibleWatermark will
-  // bake into the signature image — mirrors its layout math (see
-  // lib/watermark/visible.ts) but renders as an HTML overlay instead of a
-  // canvas so it updates instantly as the user tweaks the controls below.
-  let sigImgHeight = $state(0);
-  const watermarkLines = $derived(buildWatermarkLines({ customText: $watermarkText, includeTimestamp: $includeTimestamp }));
-  const watermarkAlign = $derived(parsePosition($watermarkPosition));
-  const watermarkPreviewFontSize = $derived(Math.max(10, Math.round(sigImgHeight * $watermarkFontScale)));
-  const watermarkPreviewLineHeight = $derived(watermarkPreviewFontSize * 1.2);
-  const watermarkPreviewPadding = $derived(Math.round(sigImgHeight * 0.06));
+  // The preview's size on screen, for the watermark shown over it.
+  let previewWidth = $state(0);
+  let previewHeight = $state(0);
 
   // Saved watermark texts: chips under the text box fill it with one click.
   const trimmedWatermarkText = $derived($watermarkText.trim());
@@ -293,7 +287,7 @@
         type="button"
         aria-label="Close signature panel"
         use:tooltip={'Close (Esc)'}
-        class="flex h-6 w-6 items-center justify-center rounded-md text-neutral-400 transition-colors
+        class="flex h-6 w-6 items-center justify-center rounded-md text-neutral-500 dark:text-neutral-400 transition-colors
           hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
         onclick={onClose}
       >
@@ -306,16 +300,18 @@
 
   {#if sig.signature && sig.previewUrl}
     <div class="space-y-2">
-      <div class="relative mx-auto w-fit">
+      <!-- On white in dark mode too, like the page: the ink is usually dark. -->
+      <div class="mx-auto w-fit dark:rounded-lg dark:bg-white dark:p-2">
+      <div class="relative">
         <button
           type="button"
-          title="Drag onto the document. Resize using the handle after placing."
           class="block border-0 bg-transparent p-0"
           onclick={placeAtDefault}
           aria-label="Place signature on the document"
         >
           <img
-            bind:clientHeight={sigImgHeight}
+            bind:clientWidth={previewWidth}
+            bind:clientHeight={previewHeight}
             src={sig.previewUrl}
             alt="Signature"
             draggable="true"
@@ -324,36 +320,19 @@
           />
         </button>
 
-        {#if watermarkLines.length > 0 && sigImgHeight > 0}
-          <div
-            class="pointer-events-none absolute inset-0 flex overflow-hidden"
-            style:align-items={watermarkAlign.vertical === 'top'
-              ? 'flex-start'
-              : watermarkAlign.vertical === 'bottom'
-                ? 'flex-end'
-                : 'center'}
-            style:justify-content={watermarkAlign.horizontal === 'left'
-              ? 'flex-start'
-              : watermarkAlign.horizontal === 'right'
-                ? 'flex-end'
-                : 'center'}
-            style:padding="{watermarkPreviewPadding}px"
-          >
-            <div
-              style:color={$watermarkColor}
-              style:opacity={$watermarkOpacity}
-              style:font-size="{watermarkPreviewFontSize}px"
-              style:line-height="{watermarkPreviewLineHeight}px"
-              style:text-align={watermarkAlign.horizontal}
-              class="font-sans"
-            >
-              {#each watermarkLines as line}
-                <div>{line}</div>
-              {/each}
-            </div>
-          </div>
-        {/if}
+        <SignatureWatermark width={previewWidth} height={previewHeight} />
       </div>
+      </div>
+
+      <p class="text-center text-xs text-neutral-500 dark:text-neutral-400">
+        {#if $clickToPlaceMode}
+          <span class="touch:hidden">Click the spot on the page to place it.</span>
+          <span class="hidden touch:inline">Tap the spot on the page to place it.</span>
+        {:else}
+          <span class="touch:hidden">Drag it onto the page, or click it to place it.</span>
+          <span class="hidden touch:inline">Tap it to place it, then move it with your finger.</span>
+        {/if}
+      </p>
 
       <!-- Every saved signature: click to make it the one new placements use,
            drag any of them straight onto the page. -->
@@ -400,7 +379,7 @@
           aria-label="New signature"
           title="Draw, type, or upload another signature (e.g. your initials)"
           class="flex h-12 items-center justify-center rounded-lg border border-dashed border-neutral-300
-            text-lg text-neutral-400 transition-colors hover:border-blue-400 hover:text-blue-500
+            text-lg text-neutral-500 dark:text-neutral-400 transition-colors hover:border-blue-400 hover:text-blue-500
             dark:border-neutral-700"
           onclick={() => (creatorOpen = true)}
         >
@@ -516,7 +495,7 @@
         id="watermark-text"
         aria-label="Watermark text"
         rows="3"
-        placeholder="e.g. Jane Doe&#10;Contract #123"
+        placeholder="Add your own text, e.g. Jane Doe"
         class="w-full resize-none rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm
           focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400
           dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
@@ -543,7 +522,7 @@
               <button
                 type="button"
                 aria-label="Remove saved text"
-                class="mr-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-neutral-400
+                class="mr-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-neutral-500 dark:text-neutral-400
                   opacity-0 touch:opacity-100 transition-opacity hover:bg-neutral-200 hover:text-neutral-700 focus:opacity-100
                   group-hover:opacity-100 dark:hover:bg-neutral-700 dark:hover:text-neutral-100"
                 onclick={() => removeSavedWatermarkText(text)}
@@ -558,8 +537,12 @@
       {/if}
 
       <label class="mt-2 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+        <input type="checkbox" bind:checked={$includeDocumentName} class="rounded" />
+        Document name
+      </label>
+      <label class="mt-1.5 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
         <input type="checkbox" bind:checked={$includeTimestamp} class="rounded" />
-        Stamp current date &amp; time
+        Date &amp; time
       </label>
 
       <div class="mt-3 flex items-start justify-between gap-4">
@@ -598,6 +581,7 @@
       <p class="mb-1 mt-3 block text-xs font-medium text-neutral-500 dark:text-neutral-400">Size</p>
       <input
         type="range"
+        aria-label="Watermark size"
         min={WATERMARK_FONT_SCALE_MIN}
         max={WATERMARK_FONT_SCALE_MAX}
         step={WATERMARK_FONT_SCALE_STEP}
@@ -609,6 +593,7 @@
       <p class="mb-1 mt-3 block text-xs font-medium text-neutral-500 dark:text-neutral-400">Opacity</p>
       <input
         type="range"
+        aria-label="Watermark opacity"
         min={WATERMARK_OPACITY_MIN}
         max={WATERMARK_OPACITY_MAX}
         step={WATERMARK_OPACITY_STEP}

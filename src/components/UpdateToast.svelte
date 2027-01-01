@@ -39,7 +39,7 @@
     <button
       type="button"
       aria-label="Dismiss"
-      class="shrink-0 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+      class="shrink-0 text-neutral-500 dark:text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
       onclick={() => ($needRefresh = false)}
     >
       ×

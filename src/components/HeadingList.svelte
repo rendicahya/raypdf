@@ -259,8 +259,8 @@
               type="button"
               aria-label={isFolded ? `Unfold ${heading.title}` : `Fold ${heading.title}`}
               aria-expanded={!isFolded}
-              class="flex h-7 w-5 shrink-0 items-center justify-center text-neutral-400 hover:text-neutral-700
-                dark:text-neutral-500 dark:hover:text-neutral-200"
+              class="flex h-7 w-5 shrink-0 items-center justify-center text-neutral-500 hover:text-neutral-700
+                dark:text-neutral-400 dark:hover:text-neutral-200"
               onclick={() => toggleFold(heading.id)}
             >
               <svg
@@ -288,7 +288,7 @@
               {heading.title}
             </span>
             {#if heading.page !== null}
-              <span class="shrink-0 text-[11px] tabular-nums text-neutral-400 dark:text-neutral-500">{heading.page}</span>
+              <span class="shrink-0 text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400">{heading.page}</span>
             {/if}
           </button>
         </li>

@@ -68,6 +68,8 @@
     return addFiles(files);
   }
 
+  let verifyInput: HTMLInputElement | undefined = $state();
+
   async function onVerifyFiles(e: Event) {
     const input = e.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
@@ -218,7 +220,7 @@
           </svg>
         </div>
         <h1 class="text-4xl font-bold tracking-tight sm:text-5xl">RayPDF</h1>
-        <p class="mx-auto mt-3 max-w-md text-neutral-500 dark:text-neutral-400">
+        <p class="mx-auto mt-3 max-w-md text-neutral-600 dark:text-neutral-400">
           Sign, fill, edit, and protect your PDFs, all in one go.
         </p>
         <div class="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50
@@ -237,7 +239,8 @@
         <div class="w-full max-w-md">
           <UploadCard
             title="Add PDF"
-            subtitle="Drag & drop or click to browse. You can select multiple. Markdown files become PDFs."
+            buttonLabel="Choose files"
+            subtitle="or drop them here. Add several at once; Markdown files become PDFs."
             accept={DOCUMENT_ACCEPT}
             multiple
             errorMessage="Please choose PDF or Markdown files."
@@ -251,13 +254,23 @@
           <div class="mt-3">
             <DriveButton variant="button" onFiles={onDriveFiles} />
           </div>
-          <p class="mt-4 text-center text-sm text-neutral-500 dark:text-neutral-400">
+          <p class="mt-4 text-center text-sm text-neutral-600 dark:text-neutral-400">
             Got a PDF saved with RayPDF?
-            <label class="cursor-pointer font-medium text-blue-600 hover:underline dark:text-blue-400">
-              Verify it
-              <input type="file" accept="application/pdf,.pdf" multiple class="hidden" onchange={onVerifyFiles} />
-            </label>
+            <button
+              type="button"
+              class="font-medium text-blue-600 hover:underline dark:text-blue-400"
+              onclick={() => verifyInput?.click()}>Verify it</button
+            >
           </p>
+          <input
+            bind:this={verifyInput}
+            data-verify-input
+            type="file"
+            accept="application/pdf,.pdf"
+            multiple
+            class="hidden"
+            onchange={onVerifyFiles}
+          />
         </div>
         <div class="mt-4 w-full">
           <FeatureGrid />
@@ -277,7 +290,7 @@
           <div class="flex items-center justify-between text-sm font-medium">
             <button
               type="button"
-              class="text-neutral-500 hover:text-neutral-700 hover:underline dark:text-neutral-400
+              class="text-neutral-600 hover:text-neutral-800 hover:underline dark:text-neutral-400
                 dark:hover:text-neutral-200"
               onclick={removeAllDocuments}
             >

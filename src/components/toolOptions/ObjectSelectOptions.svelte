@@ -25,7 +25,7 @@
     />
     <span>
       <span class="block text-sm text-neutral-700 dark:text-neutral-200">Snap to objects</span>
-      <span class="block text-xs text-neutral-400">
+      <span class="block text-xs text-neutral-500 dark:text-neutral-400">
         While you drag, objects line up with each other's edges and centers and with the page's.
       </span>
     </span>

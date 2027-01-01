@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { portal } from '../lib/utils/portal';
+  import { modal } from '../lib/utils/modal';
   import { signatureStore } from '../stores/signature';
   import { labelFromFileName } from '../lib/signature/db';
   import {
@@ -135,6 +136,7 @@
 
   // ── Type ────────────────────────────────────────────────────────────────
   let typedName = $state('');
+  const focusNow = (node: HTMLElement) => node.focus();
   let font: SignatureFont = $state(SIGNATURE_FONTS[0]);
 
   // ── Save ────────────────────────────────────────────────────────────────
@@ -206,17 +208,6 @@
     }
   }
 
-  function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
-    }
-  }
-
-  let dialogEl: HTMLDivElement;
-  onMount(() => dialogEl.focus());
-
   const TABS: { value: Mode; label: string }[] = [
     { value: 'draw', label: 'Draw' },
     { value: 'type', label: 'Type' },
@@ -233,14 +224,13 @@
   }}
 >
   <div
-    bind:this={dialogEl}
+    use:modal={onClose}
     role="dialog"
     aria-modal="true"
     aria-labelledby="signature-creator-title"
     tabindex="-1"
     class="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white p-5 shadow-xl outline-none
       dark:border-neutral-800 dark:bg-neutral-900"
-    onkeydown={onKeydown}
   >
     <div class="mb-4 flex items-center justify-between">
       <h2 id="signature-creator-title" class="text-base font-semibold text-neutral-800 dark:text-neutral-100">
@@ -254,7 +244,7 @@
             aria-selected={mode === tab.value}
             class="rounded-md px-3 py-1 transition-colors {mode === tab.value
               ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-700 dark:text-white'
-              : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'}"
+              : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200'}"
             onclick={() => {
               mode = tab.value;
               error = null;
@@ -299,7 +289,7 @@
         ></canvas>
         {#if strokes.length === 0}
           <span
-            class="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-neutral-400"
+            class="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-neutral-500"
           >
             Sign here with your mouse, finger, or pen
           </span>
@@ -325,10 +315,10 @@
         </button>
       </div>
     {:else if mode === 'type'}
-      <!-- svelte-ignore a11y_autofocus -->
+      <!-- Focused by hand: autofocus does nothing while the focus is on the Type button. -->
       <input
         type="text"
-        autofocus
+        use:focusNow
         maxlength="60"
         placeholder="Type your name"
         bind:value={typedName}

@@ -187,7 +187,7 @@
   {/if}
   <span class="flex-1 whitespace-nowrap">{item.label}</span>
   {#if item.hint}
-    <span class="text-xs text-neutral-400 dark:text-neutral-500">{item.hint}</span>
+    <span class="text-xs text-neutral-500 dark:text-neutral-400">{item.hint}</span>
   {/if}
 {/snippet}
 
@@ -224,7 +224,7 @@
           onclick={() => showSubmenu(index, true)}
         >
           {@render itemContent(item)}
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5 shrink-0 text-neutral-400">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5 shrink-0 text-neutral-500 dark:text-neutral-400">
             <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />
           </svg>
         </button>

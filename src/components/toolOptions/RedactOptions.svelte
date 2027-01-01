@@ -70,7 +70,7 @@
   }
 
   const iconButtonClass =
-    'flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 transition-colors ' +
+    'flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-500 dark:text-neutral-400 transition-colors ' +
     'disabled:pointer-events-none disabled:opacity-40';
 
   let applying = $state(false);
@@ -153,7 +153,7 @@
   <div class="mt-4">
     <h4 class="text-xs font-medium text-neutral-600 dark:text-neutral-300">In this document</h4>
     {#if pages.length === 0}
-      <p class="mt-1 text-xs text-neutral-400">No redactions yet.</p>
+      <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">No redactions yet.</p>
     {:else}
       <ul class="mt-1 space-y-1">
         {#each pages as { page, boxes } (page)}
@@ -167,7 +167,7 @@
                 onclick={() => editorStore.goToPage(page)}
               >
                 <span>Page {page}</span>
-                <span class="text-neutral-400">{boxes.length} box{boxes.length > 1 ? 'es' : ''}</span>
+                <span class="text-neutral-500 dark:text-neutral-400">{boxes.length} box{boxes.length > 1 ? 'es' : ''}</span>
               </button>
               <button
                 type="button"
@@ -248,7 +248,7 @@
       >
         {applying ? 'Applying…' : `Apply to All ${otherDocumentCount + 1} Documents`}
       </button>
-      <p class="mt-1 text-xs text-neutral-400">
+      <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
         Makes every other open document's redactions match this one exactly.
       </p>
       {#if applyError}

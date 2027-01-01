@@ -36,6 +36,7 @@
     if (imageId) lastPageWatermarkImage.set(imageId);
   }
 
+  let imageInput: HTMLInputElement | undefined = $state();
   let imageError: string | null = $state(null);
 
   async function onImagePicked(e: Event) {
@@ -79,7 +80,7 @@
     'rounded-md px-2 py-1 font-medium transition-colors ' +
     (on
       ? 'bg-white text-amber-700 shadow-sm dark:bg-neutral-900 dark:text-amber-300'
-      : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200');
+      : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200');
 </script>
 
 {#snippet slider(
@@ -95,7 +96,7 @@
     <span class="flex items-center gap-2">
       <input type="range" {min} {max} step="1" class="w-28 accent-amber-600" {value} use:wheelRange
         oninput={(e) => onValue(valueOf(e))} />
-      <span class="w-10 text-right tabular-nums text-neutral-400">{shown}</span>
+      <span class="w-10 text-right tabular-nums text-neutral-500 dark:text-neutral-400">{shown}</span>
     </span>
   </label>
 {/snippet}
@@ -176,25 +177,27 @@
         />
       </label>
     {:else}
-      <label
-        class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed
+      <button
+        type="button"
+        class="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed
           border-neutral-300 p-3 text-center transition-colors hover:border-amber-400 hover:bg-amber-50/50
           dark:border-neutral-700 dark:hover:bg-amber-950/30"
+        onclick={() => imageInput?.click()}
       >
-        <input type="file" accept={IMAGE_ACCEPT} class="hidden" onchange={onImagePicked} />
         {#if image}
           <img src={image.url} alt="Watermark" class="max-h-24 max-w-full object-contain" />
           <span class="text-neutral-500 dark:text-neutral-400">Choose another image</span>
         {:else}
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-6 w-6 text-neutral-400">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-6 w-6 text-neutral-500 dark:text-neutral-400">
             <rect x="3" y="4" width="18" height="16" rx="2" />
             <circle cx="9" cy="10" r="2" />
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 16l-5-5-9 9" />
           </svg>
           <span class="font-medium">Choose an image</span>
-          <span class="text-neutral-400">A logo or stamp works best, ideally a PNG with a transparent background.</span>
+          <span class="text-neutral-500 dark:text-neutral-400">A logo or stamp works best, ideally a PNG with a transparent background.</span>
         {/if}
-      </label>
+      </button>
+      <input bind:this={imageInput} type="file" accept={IMAGE_ACCEPT} class="hidden" onchange={onImagePicked} />
       {#if imageError}
         <p class="text-red-600 dark:text-red-400">{imageError}</p>
       {/if}
@@ -255,7 +258,7 @@
       <button
         type="button"
         disabled={!canAdd}
-        class="rounded-md bg-amber-600 px-3 py-1.5 font-medium text-white transition-colors hover:bg-amber-700
+        class="rounded-md bg-amber-700 px-3 py-1.5 font-medium text-white transition-colors hover:bg-amber-800
           disabled:cursor-not-allowed disabled:opacity-40"
         onclick={() => set({})}
       >

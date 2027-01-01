@@ -99,7 +99,7 @@
     <button type="button" class={buttonClass} disabled={busy} onclick={fitToContent}>
       Frame the content of page {currentPage}
     </button>
-    <p class="-mt-1 text-xs text-neutral-400">Leaves out the blank margins around it.</p>
+    <p class="-mt-1 text-xs text-neutral-500 dark:text-neutral-400">Leaves out the blank margins around it.</p>
   </div>
 
   <div class="mt-4 flex flex-col gap-2">
@@ -117,7 +117,7 @@
         Crop all {pageCount} pages the same way
       </button>
     {/if}
-    <p class="text-xs text-neutral-400">
+    <p class="text-xs text-neutral-500 dark:text-neutral-400">
       {frame ? 'Or press Enter to crop this page.' : 'Draw a frame first.'}
       {#if pageCount > 1}
         Pages of other sizes are cropped in proportion.
@@ -151,7 +151,7 @@
         </button>
       {/if}
     </div>
-    <p class="mt-2 text-xs text-neutral-400">
+    <p class="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
       Cropping hides the edges; what's cut off stays in the file. To remove something for good, use Redact.
     </p>
   </div>

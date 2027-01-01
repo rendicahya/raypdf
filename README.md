@@ -36,7 +36,7 @@ It is **not** a replacement for PKI-based digital signatures.
 
 ### Editor
 
-- **Document tabs** for every open PDF, with a close-confirmation for unsaved work (the browser also asks before a refresh or closing the page would lose it) and a tab context menu. Drag tabs to reorder them (or use Ctrl+Shift+←/→, or Move left/right in the tab menu). Add more PDFs any time, from the + tab or by dropping them anywhere in the editor; each opens in a tab of its own. Ctrl+click or Shift+click tabs to select several, then right-click to close them together or merge them into one document in a single tab, with everything placed on their pages still editable.
+- **Document tabs** for every open PDF, with a close-confirmation for unsaved work (the browser also asks before a refresh or closing the page would lose it) and a tab context menu. A blue dot marks a tab with unsaved changes, and a long name is cut in the middle so its end stays readable. Drag tabs to reorder them (or use Ctrl+Shift+←/→, or Move left/right in the tab menu). Add more PDFs any time, from the + tab or by dropping them anywhere in the editor; each opens in a tab of its own. Ctrl+click or Shift+click tabs to select several, then right-click to close them together or merge them into one document in a single tab, with everything placed on their pages still editable.
 - **Continuous scrolling**: all pages sit in one column, so you can scroll from page to page. The page you're looking at (or last worked on) is the current page for the toolbar, the page picker, and the sidebar, and jumping to a page scrolls to it. Only pages near the view are drawn, so long documents stay quick.
 - **Phones and tablets**: a page wider than the screen opens fitted to its width (and is fitted again when the device is turned, unless you zoomed). The page sidebar opens over the pages from the tab on the left edge and closes once you pick a page; a tool's options come up from the bottom, and on a phone the tabs get a row of their own. Swipe to scroll, tap to place text, comments, or a signature, and drag a finger to draw redactions and shapes. The **⋯** button on a thumbnail opens its page menu. Pages are drawn at the screen's own resolution (up to 2×), so they're sharp on high-resolution screens too.
 - **Page sidebar** (toggle with `Ctrl+B`): thumbnails of every page, rendered as they scroll into view so long documents open quickly. Redaction boxes show on the thumbnails as you draw them. Click to jump; **drag and drop to reorder pages**, which shows the new order at once (the file is rewritten in the background a moment after the last move). Deleting, duplicating, and rotating pages show at once the same way. **Drop a PDF (or Markdown) file between two thumbnails to insert its pages there**, as one undo step; dropped anywhere else in the editor, it opens in a tab of its own.
@@ -78,11 +78,12 @@ It is **not** a replacement for PKI-based digital signatures.
     - **Screenshot**: click a page to capture all of it, or drag a rectangle to capture an area. By default the image is copied to the clipboard, with a **Save PNG** option. Captures include placed signatures (with their watermark), text, highlights, shapes, images, redactions, and form values, but not comments, which are notes rather than page content. Its options choose copy or download, the resolution (1× to 4×), and whether to include what you've added.
     - **Recognize text**: a menu to recognize the text on this page, on every page, or in an area you drag, and the language to read (see Recognize text (OCR) above).
   - **Tool options panel**: Redact, Add Text, Comment, Select, Screenshot, Page numbers (with the header and footer), Watermark, Shapes, and Crop show their options in a panel on the right while they're on. Its × (or the tab on its edge) hides it without turning the tool off, and the choice is remembered (for Signature, Page numbers, Watermark, and Crop, it turns the tool off). The bottom toolbar stays where it is when the panel opens, if there's room beside it.
+- **Keyboard**: everything that opens a file picker can be reached with Tab, and dialogs keep the focus inside, close with `Esc`, and give the focus back.
 - Dark mode (follows the OS by default) and fullscreen.
 
 ### Placing the signature
 
-- Turn on the **Signature** tool, then drag a signature from the panel onto the page, or click the large preview to place the active one in the middle of what's in view. Click-to-place mode follows the cursor.
+- Turn on the **Signature** tool, then drag a signature from the panel onto the page, or click the large preview to place the active one in the middle of what's in view (a line under the preview says so). Click-to-place mode follows the cursor.
 - Move, resize (aspect ratio locked), and rotate to any angle: drag the round handle above a selected signature (it snaps upright and to quarter turns, Shift snaps to 15° steps), use the arrow keys on that handle (15° steps, 1° with Shift), double-click it to straighten, or right-click for Rotate left / Rotate right / Straighten. The saved PDF and screenshots show it turned exactly as placed. Several signatures per document are supported. Selected items can be nudged with the arrow keys and removed with `Delete`.
 - **Use last position** re-applies the last placement (as a ratio of the page) to the current page.
 - **Apply Signature to All N Pages** copies the current page's signature(s) to the same spot on every page.
@@ -90,7 +91,8 @@ It is **not** a replacement for PKI-based digital signatures.
 
 ### Visible watermark (on the signature)
 
-- Multi-line custom text, plus an optional date & time stamp.
+- Starts with the **document's name** and the **date & time**, so a signature is protected without setting anything up. Turn either off, or add your own text (several lines). A watermark text you wrote before stays exactly as it was.
+- The text is never wider than the signature: a long line is drawn smaller, and a long document name is shortened in the middle.
 - **Save watermark texts** with the bookmark button and reuse them with one click from the chips under the text box (hover a chip to remove it). Up to 20 are kept, most recent first.
 - 9-position picker, color, size, and opacity. Scroll the mouse wheel over the size and opacity sliders to adjust them.
 - Live preview on the signature in both the sidebar and the page.

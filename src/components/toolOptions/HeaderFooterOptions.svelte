@@ -95,7 +95,7 @@
     <span class="flex items-center gap-2">
       <input type="range" {min} {max} step="1" class="w-28 accent-teal-600" {value} use:wheelRange
         oninput={(e) => onValue(valueOf(e))} />
-      <span class="w-9 text-right tabular-nums text-neutral-400">{shown}</span>
+      <span class="w-9 text-right tabular-nums text-neutral-500 dark:text-neutral-400">{shown}</span>
     </span>
   </label>
 {/snippet}
@@ -143,7 +143,7 @@
           </button>
         {/each}
       </div>
-      <p class="mt-1.5 text-neutral-400">
+      <p class="mt-1.5 text-neutral-500 dark:text-neutral-400">
         For example "Page &lbrace;page&rbrace; of &lbrace;pages&rbrace;" or "&lbrace;file&rbrace;, &lbrace;date&rbrace;".
       </p>
     </div>
