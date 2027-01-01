@@ -3,7 +3,7 @@
   import { flip } from 'svelte/animate';
   import { editorStore, activeDocument } from '../stores/editor';
   import { clearCachedPdf } from '../lib/pdf/docCache';
-  import { hasDocumentEdits } from '../lib/pdf/export';
+  import { hasDocumentEdits, hasUnsavedWork } from '../lib/pdf/export';
   import { portal } from '../lib/utils/portal';
   import { showAddDocumentsMessage } from '../stores/addDocuments';
 
@@ -166,12 +166,7 @@
   const pendingUnsaved = $derived(pendingClose ? docsWithUnsavedWork(pendingClose.ids) : []);
 
   function docsWithUnsavedWork(ids: string[]) {
-    return $editorStore.documents.filter(
-      (d) =>
-        ids.includes(d.id) &&
-        (d.placedSignatures.length > 0 || hasDocumentEdits(d)) &&
-        !d.exported,
-    );
+    return $editorStore.documents.filter((d) => ids.includes(d.id) && hasUnsavedWork(d));
   }
 
   /** Closes the given tabs, first confirming if any of them has unsaved work. */

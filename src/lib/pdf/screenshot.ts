@@ -1,5 +1,5 @@
 import { renderPageToCanvas, type PdfDocument } from './loader';
-import type { FormWidgetKind } from './forms';
+import { LIST_LINE_HEIGHT, type FormWidgetKind } from './forms';
 import type { MarkupPaint } from './highlight';
 import type { PlacedShape, PlacedText } from '../../stores/editor';
 import { dashPattern, lineGeometry, shapeOutline, tracePath } from './shapes';
@@ -40,6 +40,10 @@ export interface CaptureField extends Box {
   kind: FormWidgetKind;
   /** Text to draw (text/select fields), or whether the box is ticked (checkbox/radio). */
   value: string | boolean;
+  /** Whether the user changed it, so what the page itself shows is out of date. */
+  changed: boolean;
+  /** A list's options. */
+  options: { label: string; selected: boolean }[];
   multiLine: boolean;
   /** In on-screen pixels. */
   fontSize: number;
@@ -343,10 +347,24 @@ function drawShape(ctx: CanvasRenderingContext2D, s: PlacedShape): void {
 
 function drawField(ctx: CanvasRenderingContext2D, field: CaptureField): void {
   ctx.save();
+
+  // The page was drawn with its fields as the file has them. What replaces
+  // that is drawn on a cleared field, inside its border.
+  const redrawn =
+    field.changed || (typeof field.value === 'string' && field.value !== '') || field.options.some((o) => o.selected);
+  if (redrawn) {
+    const box = field.kind === 'checkbox' || field.kind === 'radio';
+    const inset = box ? Math.min(field.width, field.height) * (field.kind === 'radio' ? 0.22 : 0.15) : 2;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(field.x + inset, field.y + inset, field.width - inset * 2, field.height - inset * 2);
+  }
+
   ctx.fillStyle = '#000';
   ctx.strokeStyle = '#000';
 
-  if (field.kind === 'checkbox' || field.kind === 'radio') {
+  if (field.kind === 'list') {
+    if (redrawn) drawList(ctx, field);
+  } else if (field.kind === 'checkbox' || field.kind === 'radio') {
     if (field.value === true) {
       const size = Math.min(field.width, field.height);
       const cx = field.x + field.width / 2;
@@ -380,6 +398,26 @@ function drawField(ctx: CanvasRenderingContext2D, field: CaptureField): void {
   }
 
   ctx.restore();
+}
+
+/** A list field's options from its top, the chosen ones on blue, cut off at its edge. */
+function drawList(ctx: CanvasRenderingContext2D, field: CaptureField): void {
+  const inset = 2;
+  const lineHeight = field.fontSize * LIST_LINE_HEIGHT;
+  ctx.beginPath();
+  ctx.rect(field.x + inset, field.y + inset, field.width - inset * 2, field.height - inset * 2);
+  ctx.clip();
+  ctx.font = `${field.fontSize}px Helvetica, Arial, sans-serif`;
+  ctx.textBaseline = 'middle';
+  field.options.forEach((option, i) => {
+    const top = field.y + 1 + i * lineHeight;
+    if (option.selected) {
+      ctx.fillStyle = '#bfdbfe';
+      ctx.fillRect(field.x, top, field.width, lineHeight);
+    }
+    ctx.fillStyle = '#000';
+    ctx.fillText(option.label, field.x + inset + 1, top + lineHeight / 2);
+  });
 }
 
 /**

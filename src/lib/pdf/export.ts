@@ -600,6 +600,10 @@ export function hasDocumentEdits(doc: PdfDocumentState): boolean {
   );
 }
 
+/** Whether closing the document now would lose something: changes that were never saved or printed. */
+export function hasUnsavedWork(doc: PdfDocumentState): boolean {
+  return !doc.exported && (doc.placedSignatures.length > 0 || hasDocumentEdits(doc));
+}
 
 /**
  * Splits one document into one PDF per page, each with everything placed on

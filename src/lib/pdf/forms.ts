@@ -2,6 +2,7 @@ import {
   PDFBool,
   PDFCheckBox,
   PDFDropdown,
+  PDFHexString,
   PDFName,
   PDFOptionList,
   PDFRadioGroup,
@@ -17,10 +18,17 @@ import type { PdfDocument } from './loader';
  * fields by pdf-lib at export, so the result stays a normal fillable form.
  */
 
-/** Field values by fully qualified field name: text/choice/radio values are strings, checkboxes booleans. */
-export type FormValues = Record<string, string | boolean>;
+/** Text, dropdown, and radio values are strings, checkboxes booleans, and a list's chosen options an array. */
+export type FormValue = string | boolean | string[];
 
-export type FormWidgetKind = 'text' | 'checkbox' | 'radio' | 'select';
+/** Field values by fully qualified field name. */
+export type FormValues = Record<string, FormValue>;
+
+/** `select` is a dropdown; `list` shows its options all the time and may take several. */
+export type FormWidgetKind = 'text' | 'checkbox' | 'radio' | 'select' | 'list';
+
+/** A list's line height, as a multiple of its font size. */
+export const LIST_LINE_HEIGHT = 1.2;
 
 /** One widget (the visible box) of a form field on a page. A radio group has one widget per option. */
 export interface FormWidget {
@@ -31,12 +39,14 @@ export interface FormWidget {
   rect: number[];
   readOnly: boolean;
   multiLine: boolean;
+  /** Whether a list takes several options. */
+  multiSelect: boolean;
   maxLen: number | null;
   /** The value this checkbox/radio button stands for when it's on. */
   onValue: string;
   options: { value: string; label: string }[];
   /** The value stored in the PDF itself, used until the user changes it. */
-  initial: string | boolean;
+  initial: FormValue;
   /** In PDF points; 0 means "fit to the box". */
   fontSize: number;
   align: 'left' | 'center' | 'right';
@@ -58,6 +68,8 @@ interface WidgetData {
   hasOwnCanvas?: boolean;
   readOnly?: boolean;
   multiLine?: boolean;
+  combo?: boolean;
+  multiSelect?: boolean;
   maxLen?: number;
   checkBox?: boolean;
   radioButton?: boolean;
@@ -80,14 +92,16 @@ function toWidget(a: WidgetData): FormWidget | null {
   if (a.hasOwnCanvas) return null;
 
   let kind: FormWidgetKind;
-  let initial: string | boolean;
+  let initial: FormValue;
   let onValue = '';
   if (a.fieldType === 'Tx') {
     kind = 'text';
     initial = firstString(a.fieldValue);
   } else if (a.fieldType === 'Ch') {
-    kind = 'select';
-    initial = firstString(a.fieldValue);
+    kind = a.combo ? 'select' : 'list';
+    initial = a.combo
+      ? firstString(a.fieldValue)
+      : ([] as unknown[]).concat(a.fieldValue ?? []).filter((v) => typeof v === 'string');
   } else if (a.fieldType === 'Btn' && a.checkBox) {
     kind = 'checkbox';
     onValue = a.exportValue ?? 'Yes';
@@ -108,6 +122,7 @@ function toWidget(a: WidgetData): FormWidget | null {
     rect: a.rect,
     readOnly: !!a.readOnly,
     multiLine: !!a.multiLine,
+    multiSelect: !!a.multiSelect,
     maxLen: a.maxLen && a.maxLen > 0 ? a.maxLen : null,
     onValue,
     options: (a.options ?? []).map((o) => ({ value: o.exportValue, label: o.displayValue || o.exportValue })),
@@ -125,7 +140,7 @@ export async function getPageFormWidgets(pdfDoc: PdfDocument, pageNumber: number
 }
 
 /** What a widget shows: the user's value if they changed the field, otherwise the PDF's own. */
-export function widgetValue(widget: FormWidget, values: FormValues): string | boolean {
+export function widgetValue(widget: FormWidget, values: FormValues): FormValue {
   return values[widget.fieldName] ?? widget.initial;
 }
 
@@ -144,6 +159,29 @@ function radioOption(field: PDFRadioGroup, onValue: string): string | undefined 
 }
 
 /**
+ * Chooses a list's options by their export values. pdf-lib only knows them by
+ * their labels and draws the list from those, so the values themselves are
+ * stored by the function this returns, to call once the fields are drawn.
+ */
+function selectListOptions(field: PDFOptionList, values: string[]): () => void {
+  const options = field.acroField
+    .getOptions()
+    .map((o) => ({ value: o.value.decodeText(), label: (o.display ?? o.value).decodeText() }));
+  const chosen = options.flatMap((o, index) => (values.includes(o.value) ? [{ ...o, index }] : []));
+  if (chosen.length === 0) {
+    field.clear();
+    return () => {};
+  }
+  field.select(chosen.map((o) => o.label));
+  return () => {
+    const { dict } = field.acroField;
+    const stored = chosen.map((o) => PDFHexString.fromText(o.value));
+    dict.set(PDFName.of('V'), stored.length === 1 ? stored[0] : dict.context.obj(stored));
+    dict.set(PDFName.of('I'), dict.context.obj(chosen.map((o) => o.index)));
+  };
+}
+
+/**
  * Writes the user's values into the document's real form fields. Fields that
  * no longer exist (e.g. their page was deleted) or reject a value are skipped
  * rather than failing the whole export.
@@ -153,6 +191,7 @@ export function fillFormFields(pdfDoc: PDFDocument, values: FormValues): void {
   if (entries.length === 0) return;
 
   const form = pdfDoc.getForm();
+  const afterDrawing: (() => void)[] = [];
   for (const [name, value] of entries) {
     try {
       const field = form.getField(name);
@@ -165,7 +204,9 @@ export function fillFormFields(pdfDoc: PDFDocument, values: FormValues): void {
         const option = typeof value === 'string' ? radioOption(field, value) : undefined;
         if (option !== undefined) field.select(option);
         else field.clear();
-      } else if (field instanceof PDFDropdown || field instanceof PDFOptionList) {
+      } else if (field instanceof PDFOptionList) {
+        if (Array.isArray(value)) afterDrawing.push(selectListOptions(field, value));
+      } else if (field instanceof PDFDropdown) {
         if (typeof value === 'string' && value !== '') field.select(value);
         else field.clear();
       }
@@ -181,4 +222,5 @@ export function fillFormFields(pdfDoc: PDFDocument, values: FormValues): void {
     // draw the fields itself instead.
     form.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True);
   }
+  for (const store of afterDrawing) store();
 }

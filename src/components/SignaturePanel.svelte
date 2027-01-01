@@ -27,6 +27,8 @@
   import { getCachedPdf } from '../lib/pdf/docCache';
   import { boxToRatio, placementFromRatioForDocument } from '../lib/pdf/placement';
   import { wheelRange } from '../lib/utils/wheelRange';
+  import { visibleCenter } from '../lib/utils/visibleCenter';
+  import { clamp } from '../lib/utils/boxGeometry';
   import { SIGNATURE_DRAG_TYPE, SIGNATURE_GRAB_TYPE, grabFraction } from '../lib/signature/layout';
   import SignatureCreator from './SignatureCreator.svelte';
 
@@ -117,11 +119,16 @@
     const doc = $activeDocument;
     if (!doc || !sig.activeId) return;
     const { width, height } = fitWithinBox(sig.naturalWidth, sig.naturalHeight);
+    // In the middle of what's in view, or a click on a page scrolled down
+    // would seem to do nothing.
+    const page = document.querySelector<HTMLElement>(`[data-page-slot="${doc.pageNumber}"]`);
+    if (!page) return;
+    const center = visibleCenter(page);
     // Cascade position so repeated clicks don't stack exactly on top of each other.
     const offset = (doc.placedSignatures.length % 6) * 24;
     editorStore.addSignature({
-      x: 40 + offset,
-      y: 40 + offset,
+      x: clamp(center.x - width / 2 + offset, 0, page.offsetWidth - width),
+      y: clamp(center.y - height / 2 + offset, 0, page.offsetHeight - height),
       width,
       height,
       page: doc.pageNumber,

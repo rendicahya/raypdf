@@ -13,7 +13,7 @@
   import { capturePage, copyImageToClipboard, downloadBlob, type CaptureOverlays } from '../lib/pdf/screenshot';
   import { headerFooterDate, pageLabels } from '../lib/pdf/headerFooter';
   import { watermarkCenters, watermarkSize } from '../lib/pdf/pageWatermark';
-  import { getPageFormWidgets, widgetValue } from '../lib/pdf/forms';
+  import { getPageFormWidgets, LIST_LINE_HEIGHT, widgetValue } from '../lib/pdf/forms';
   import WatermarkPreview from './page/WatermarkPreview.svelte';
   import PageLabelsPreview from './page/PageLabelsPreview.svelte';
   import PageLinks from './page/PageLinks.svelte';
@@ -110,6 +110,7 @@
   import { redactMode } from '../stores/redact';
   import { commentToolMode } from '../stores/commentTool';
   import { clickToPlaceMode } from '../stores/clickToPlace';
+  import { visibleCenter } from '../lib/utils/visibleCenter';
   import { textSelectMode } from '../stores/textSelect';
   import {
     textToolMode,
@@ -541,9 +542,8 @@
   });
 
   // The PDF's own form fields on this page (lib/pdf/forms.ts), positioned in
-  // canvas pixels. pdf.js leaves form widgets out of the canvas render, so
-  // these HTML inputs are what the user sees and types into. Recomputed only
-  // when the page view changes, not on every edit.
+  // canvas pixels for PageFormFields, which draws them as HTML inputs over the
+  // canvas. Recomputed only when the page view changes, not on every edit.
   let formBoxes: FormBox[] = $state([]);
   const formValues = $derived($activeDocument?.formValues ?? {});
 
@@ -565,9 +565,14 @@
           const boxWidth = Math.abs(x2 - x1);
           const boxHeight = Math.abs(y2 - y1);
           // A size of 0 in the PDF means "fit the box", like readers do; a set
-          // size is still capped so it can't overflow the box.
+          // size is still capped so it can't overflow the box. A list fits all
+          // its options if it can, and scrolls otherwise.
           const fontPx = w.multiLine
             ? Math.min(w.fontSize > 0 ? w.fontSize : 10, 14) * scale
+            : w.kind === 'list'
+              ? w.fontSize > 0
+                ? w.fontSize * scale
+                : clamp((boxHeight - 2) / (w.options.length * LIST_LINE_HEIGHT), 8 * scale, 12 * scale)
             : Math.min(w.fontSize > 0 ? w.fontSize * scale : 12 * scale, boxHeight * 0.75);
           return { ...w, left: Math.min(x1, x2), top: Math.min(y1, y2), boxWidth, boxHeight, fontPx };
         });
@@ -972,23 +977,11 @@
     const fit = Math.min(1, (rect.width * 0.4) / image.width, (rect.height * 0.4) / image.height);
     const width = image.width * fit;
     const height = image.height * fit;
-    let centerX = rect.width / 2;
-    let centerY = rect.height / 2;
-    if (at) {
-      centerX = at.clientX - rect.left;
-      centerY = at.clientY - rect.top;
-    } else {
-      const view = wrapperEl.closest('[data-pdf-scroll-container]')?.getBoundingClientRect();
-      if (view) {
-        const top = Math.max(rect.top, view.top);
-        const bottom = Math.min(rect.bottom, view.bottom);
-        if (bottom > top) centerY = (top + bottom) / 2 - rect.top;
-      }
-    }
+    const center = at ? { x: at.clientX - rect.left, y: at.clientY - rect.top } : visibleCenter(canvasEl);
     sel.imageId = editorStore.addImage({
       imageId: image.id,
-      x: clamp(centerX - width / 2, 0, rect.width - width),
-      y: clamp(centerY - height / 2, 0, rect.height - height),
+      x: clamp(center.x - width / 2, 0, rect.width - width),
+      y: clamp(center.y - height / 2, 0, rect.height - height),
       width,
       height,
       page: pageNumber,
@@ -1412,11 +1405,15 @@
           f.kind === 'radio'
             ? value === f.onValue
             : f.kind === 'select'
-              ? (f.options.find((o) => o.value === value)?.label ?? value)
-              : value;
+              ? (f.options.find((o) => o.value === value)?.label ?? String(value))
+              : Array.isArray(value)
+                ? ''
+                : value;
         return {
           kind: f.kind,
           value: shown,
+          changed: f.fieldName in formValues,
+          options: f.options.map((o) => ({ label: o.label, selected: Array.isArray(value) && value.includes(o.value) })),
           multiLine: f.multiLine,
           fontSize: f.fontPx,
           align: f.align,

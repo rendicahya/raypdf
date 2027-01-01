@@ -5,6 +5,7 @@ import { ReorderedFile, orderAfterMove, orderAfterMoveTo, reorderLater } from '.
 import { addStoredImage } from './images';
 import { getTotalRotation } from '../lib/pdf/basics';
 import type { OcrPage } from '../lib/pdf/ocr';
+import type { FormValue } from '../lib/pdf/forms';
 import type { RestoredItem } from '../lib/pdf/editableItems';
 import type { PageNumberSettings } from '../lib/pdf/pageNumbers';
 import type { HeaderFooterSettings } from '../lib/pdf/headerFooter';
@@ -715,7 +716,7 @@ function createEditorStore() {
   }
 
   /** Records a value typed or picked into one of the PDF's own form fields. */
-  function setFormValue(fieldName: string, value: string | boolean) {
+  function setFormValue(fieldName: string, value: FormValue) {
     recordActiveHistory(`form-${fieldName}`);
     update((state) =>
       updateActiveDocument(state, (doc) => ({

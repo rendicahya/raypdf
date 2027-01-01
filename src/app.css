@@ -87,6 +87,19 @@ body {
   transform: rotate(270deg) translateX(-100%);
 }
 
+/* A list field on a page (PageFormFields): its chosen options stay blue when it isn't focused, where browsers turn them gray. */
+.form-list {
+  font-family: Helvetica, Arial, sans-serif; /* as the page draws it, and low enough for every option to fit */
+}
+.form-list option {
+  min-height: 0;
+  padding: 0 2px;
+}
+.form-list option:checked {
+  background: linear-gradient(#bfdbfe, #bfdbfe);
+  color: #000;
+}
+
 /*
  * Front-page illustrations (FeatureIllustration, WatermarkIllustration) play
  * once while their card (.fi-host) is hovered. At rest no animation is

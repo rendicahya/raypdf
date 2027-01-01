@@ -21,9 +21,24 @@
   import { tooltip } from '../lib/utils/tooltip';
   import { selectedText, selectionInTextLayer } from '../lib/pdf/selectionText';
   import { trackAltKey } from '../stores/objectSelectTool';
+  import { hasUnsavedWork } from '../lib/pdf/export';
 
   // Holding Alt turns the pointer over the pages into a crosshair (PDFViewer).
   $effect(() => trackAltKey());
+
+  // Refreshing, closing, or leaving the page drops every open document, so the
+  // browser asks first while any of them has unsaved work. Only listened for
+  // then, since the listener alone keeps a page out of the back/forward cache.
+  const unsavedWork = $derived($editorStore.documents.some(hasUnsavedWork));
+  $effect(() => {
+    if (!unsavedWork) return;
+    const askFirst = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = ''; // older browsers only ask when this is set
+    };
+    window.addEventListener('beforeunload', askFirst);
+    return () => window.removeEventListener('beforeunload', askFirst);
+  });
 
   // Ctrl+C on a page's text: one line per paragraph, not per line of the page.
   function onCopy(e: ClipboardEvent) {
@@ -46,6 +61,8 @@
   const TOOLBAR_GUTTER = 16;
   let editorAreaWidth = $state(0);
   let toolbarWidth = $state(0);
+  // How many rows the toolbar takes (it stacks when it doesn't fit in one).
+  let toolbarRows = $state(1);
   const toolbarAreaLeft = $derived($pageSidebarOpen ? $pageSidebarWidth : 0);
   const toolbarAreaRight = $derived(editorAreaWidth - ($shownPanelTool ? TOOL_PANEL_WIDTH : 0));
   const toolbarMaxWidth = $derived(Math.max(0, toolbarAreaRight - toolbarAreaLeft - 2 * TOOLBAR_GUTTER));
@@ -201,7 +218,12 @@
       <SearchBar />
       <OcrStatus />
       <PageEditStatus />
-      <div class="flex-1 overflow-auto px-6 py-8" data-pdf-scroll-container>
+      <!-- A stacked toolbar covers more, so there's room to scroll the last page clear of its extra rows. -->
+      <div
+        class="flex-1 overflow-auto px-6 py-8"
+        style:padding-bottom={toolbarRows > 1 ? `${32 + (toolbarRows - 1) * 40}px` : null}
+        data-pdf-scroll-container
+      >
         {#key active.id}
           <PDFPages />
         {/key}
@@ -249,7 +271,7 @@
       style:max-width="{toolbarMaxWidth}px"
       bind:offsetWidth={toolbarWidth}
     >
-      <FloatingControls />
+      <FloatingControls maxWidth={toolbarMaxWidth} bind:rows={toolbarRows} />
     </div>
   </div>
   {/if}

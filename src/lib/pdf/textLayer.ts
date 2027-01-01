@@ -18,6 +18,19 @@ interface RenderClaim {
 }
 const pendingRenders = new WeakMap<HTMLDivElement, RenderClaim>();
 
+// pdf.js fits each span to its text by measuring it on a canvas whose font it
+// remembers. Measuring a font's height resets that canvas at a size of 30,
+// without forgetting the font, so the next text that is exactly 30 pixels tall
+// (20 pt at 100%, or 10 pt on a 2x screen) is measured in the canvas's default
+// 10 px and stretched three times too wide. A scale a hair off never asks for
+// exactly 30. It's only used for measuring: the spans are placed by
+// `--scale-factor`.
+const MEASURE_NUDGE = 1 + 1e-7;
+
+function measuringViewport(page: PdfPage, scale: number, rotation: number) {
+  return page.getViewport({ scale: scale * MEASURE_NUDGE, rotation });
+}
+
 /**
  * Renders pdf.js's built-in TextLayer — an invisible grid of positioned
  * <span> elements holding the page's real text — into `container`, stacked
@@ -49,7 +62,7 @@ export async function renderTextLayer(
   if (pendingRenders.get(container) !== myClaim) return null; // superseded while awaiting
 
   const rotation = getTotalRotation(page, extraRotation);
-  const viewport = page.getViewport({ scale, rotation });
+  const viewport = measuringViewport(page, scale, rotation);
 
   container.replaceChildren();
   container.style.setProperty('--scale-factor', String(scale));
@@ -90,7 +103,7 @@ export function rescaleTextLayer(container: HTMLDivElement, scale: number, refit
   const built = finished.get(container);
   if (!built || pendingRenders.has(container)) return false;
   container.style.setProperty('--scale-factor', String(scale));
-  if (refit) built.layer.update({ viewport: built.page.getViewport({ scale, rotation: built.rotation }) });
+  if (refit) built.layer.update({ viewport: measuringViewport(built.page, scale, built.rotation) });
   return true;
 }
 

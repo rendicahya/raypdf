@@ -22,6 +22,41 @@
   import { addImageFile, pendingImage, IMAGE_ACCEPT } from '../stores/images';
   import { downloadBlob } from '../lib/pdf/screenshot';
 
+  interface Props {
+    /** The room there is for the toolbar, in pixels. */
+    maxWidth: number;
+    /** How many rows it takes (bound by EditorView). */
+    rows?: number;
+  }
+
+  let { maxWidth, rows = $bindable(1) }: Props = $props();
+
+  // Every tool stays in sight: when one row doesn't fit (a small window, or
+  // the tool panel open), the tools go on a row of their own under the page
+  // controls, or two. Only when even the page controls don't fit does the
+  // toolbar stay one row that scrolls sideways.
+  const TOOL_SIZE = 36;
+  const EDGES = 18; // the bar's own padding and border
+  const ROW_GAP = 4; // gap-1
+  const STACKED_GAP = 2; // gap-0.5
+  const GROUP_GAP = 6; // gap-1.5
+  let navWidth = $state(0);
+  let toolsEl: HTMLDivElement | undefined = $state();
+  const toolCount = $derived(toolsEl?.childElementCount ?? 0);
+  const rowOf = (count: number, gap: number) => count * TOOL_SIZE + (count - 1) * gap;
+
+  const layout: 'row' | 'two' | 'three' | 'scroll' = $derived.by(() => {
+    const room = maxWidth - EDGES;
+    if (navWidth > room) return 'scroll';
+    if (navWidth + GROUP_GAP + rowOf(toolCount, ROW_GAP) <= room) return 'row';
+    return rowOf(toolCount, STACKED_GAP) <= room ? 'two' : 'three';
+  });
+  const stacked = $derived(layout === 'two' || layout === 'three');
+
+  $effect(() => {
+    rows = layout === 'two' ? 2 : layout === 'three' ? 3 : 1;
+  });
+
   const groupClass = 'flex items-center gap-0.5 rounded-full border border-neutral-200 p-0.5 dark:border-neutral-800';
   const iconButtonClass =
     'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100 ' +
@@ -285,312 +320,321 @@
   <div
     role="group"
     aria-label="Editing tools"
-    class="pointer-events-auto flex max-w-full items-center gap-2 overflow-x-auto rounded-full border
-      border-neutral-200 bg-white/90 px-2 py-1.5 shadow-lg backdrop-blur transition-opacity duration-500
-      dark:border-neutral-800 dark:bg-neutral-900/90"
+    class="pointer-events-auto flex max-w-full items-center overflow-x-auto border border-neutral-200
+      bg-white/90 px-2 py-1.5 shadow-lg backdrop-blur transition-opacity duration-500 dark:border-neutral-800
+      dark:bg-neutral-900/90 {stacked ? 'flex-col gap-1 rounded-[1.75rem]' : 'gap-1.5 rounded-full'}"
     class:opacity-40={faded}
     onpointerenter={() => (hovered = true)}
     onpointerleave={() => (hovered = false)}
     onfocusin={(e) => (focused = (e.target as Element).matches(':focus-visible'))}
     onfocusout={(e) => (focused = e.currentTarget.contains(e.relatedTarget as Node | null))}
   >
-    <div class={groupClass}>
-      <button
-        type="button"
-        aria-label="Undo"
-        use:tooltip={'Undo (Ctrl+Z)'}
-        class={iconButtonClass}
-        disabled={!$canUndo}
-        onclick={() => editorStore.undo()}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        aria-label="Redo"
-        use:tooltip={'Redo (Ctrl+Shift+Z)'}
-        class={iconButtonClass}
-        disabled={!$canRedo}
-        onclick={() => editorStore.redo()}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l6-6m0 0-6-6m6 6H9a6 6 0 0 0 0 12h3" />
-        </svg>
-      </button>
+    <!-- The page controls: history, pages, zoom, rotation. -->
+    <div bind:offsetWidth={navWidth} class="flex w-max shrink-0 items-center gap-1.5">
+      <div class={groupClass}>
+        <button
+          type="button"
+          aria-label="Undo"
+          use:tooltip={'Undo (Ctrl+Z)'}
+          class={iconButtonClass}
+          disabled={!$canUndo}
+          onclick={() => editorStore.undo()}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          aria-label="Redo"
+          use:tooltip={'Redo (Ctrl+Shift+Z)'}
+          class={iconButtonClass}
+          disabled={!$canRedo}
+          onclick={() => editorStore.redo()}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l6-6m0 0-6-6m6 6H9a6 6 0 0 0 0 12h3" />
+          </svg>
+        </button>
+      </div>
+
+      <div class={groupClass}>
+        <button
+          type="button"
+          aria-label="Previous page"
+          use:tooltip={'Previous page (←)'}
+          class={iconButtonClass}
+          disabled={($activeDocument?.pageNumber ?? 1) <= 1}
+          onclick={() => editorStore.prevPage()}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6" />
+          </svg>
+        </button>
+        <select
+          aria-label="Go to page"
+          use:tooltip={'Go to page'}
+          class="min-w-[4.5rem] rounded-full border-none bg-transparent px-1 py-0.5 text-center text-xs tabular-nums
+            text-neutral-500 hover:bg-neutral-100 focus:outline-none focus:ring-1 focus:ring-blue-400
+            disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent
+            dark:text-neutral-400 dark:hover:bg-neutral-800"
+          disabled={pageCount <= 1}
+          value={$activeDocument?.pageNumber}
+          onchange={(e) => editorStore.goToPage(Number((e.target as HTMLSelectElement).value))}
+        >
+          {#each pageNumbers as pageNumber (pageNumber)}
+            <option value={pageNumber}>Page {pageNumber} / {pageCount}</option>
+          {/each}
+        </select>
+        <button
+          type="button"
+          aria-label="Next page"
+          use:tooltip={'Next page (→)'}
+          class={iconButtonClass}
+          disabled={($activeDocument?.pageNumber ?? 1) >= pageCount}
+          onclick={() => editorStore.nextPage()}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
+      </div>
+
+      <div class={groupClass}>
+        <button
+          type="button"
+          aria-label="Zoom out"
+          use:tooltip={'Zoom out (Ctrl+−, or Ctrl+scroll)'}
+          class={iconButtonClass}
+          onclick={() => editorStore.zoomOut()}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+            <path stroke-linecap="round" d="M5 12h14" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          aria-label="Zoom level"
+          aria-haspopup="menu"
+          aria-expanded={zoomMenu !== null}
+          use:tooltip={'Zoom level and fit (Ctrl+0: 100%)'}
+          class="w-12 rounded-full px-1 py-0.5 text-center text-xs tabular-nums text-neutral-500 hover:bg-neutral-100
+            dark:text-neutral-400 dark:hover:bg-neutral-800"
+          onclick={toggleZoomMenu}
+        >
+          {zoomPercent}%
+        </button>
+        {#if zoomMenu}
+          <ContextMenu x={zoomMenu.x} y={zoomMenu.y} items={zoomMenuItems} onClose={closeZoomMenu} above />
+        {/if}
+        <button
+          type="button"
+          aria-label="Zoom in"
+          use:tooltip={'Zoom in (Ctrl+=, or Ctrl+scroll)'}
+          class={iconButtonClass}
+          onclick={() => editorStore.zoomIn()}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+            <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+      </div>
+
+      <div class={groupClass}>
+        <button
+          type="button"
+          aria-label="Rotate left"
+          use:tooltip={'Rotate left'}
+          class={iconButtonClass}
+          onclick={() => editorStore.rotateLeft()}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+            <rect x="8" y="6" width="12" height="15" rx="1.5" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 9a5 5 0 0 1 5-5h1" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v4h4" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          aria-label="Rotate right"
+          use:tooltip={'Rotate right'}
+          class={iconButtonClass}
+          onclick={() => editorStore.rotateRight()}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+            <rect x="4" y="6" width="12" height="15" rx="1.5" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9a5 5 0 0 0-5-5h-1" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 4v4h-4" />
+          </svg>
+        </button>
+      </div>
+
     </div>
 
-    <div class={groupClass}>
-      <button
-        type="button"
-        aria-label="Previous page"
-        use:tooltip={'Previous page (←)'}
-        class={iconButtonClass}
-        disabled={($activeDocument?.pageNumber ?? 1) <= 1}
-        onclick={() => editorStore.prevPage()}
+    <!-- The tools, without dividers: the everyday ones first. -->
+    <div
+      bind:this={toolsEl}
+      class="flex shrink-0 items-center {stacked ? 'flex-wrap justify-center gap-x-0.5 gap-y-1' : 'gap-1'}"
+      style:max-width={layout === 'three' ? `${rowOf(Math.ceil(toolCount / 2), STACKED_GAP)}px` : null}
+    >
+      <ToolButton
+        label="Move"
+        tip={'Move: drag existing signatures, text, or redactions around (default)'}
+        active={moveModeActive}
+        activeClass="border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
+        onclick={activateMoveMode}
       >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M9 11.5V6a1.5 1.5 0 0 1 3 0v5M12 11.5V5a1.5 1.5 0 0 1 3 0v6.5M15 11.5V7a1.5 1.5 0 0 1 3 0v7c0 3.31-2.69 6-6 6h-1c-2 0-3-.5-4-2l-2.7-3.6a1.4 1.4 0 0 1 .3-1.9 1.4 1.4 0 0 1 1.8.1L9 15"
+        />
+      </ToolButton>
+
+      <ToolButton
+        label="Select"
+        tip={'Select: drag over the document to select and copy its real text'}
+        active={$activeTool === 'select'}
+        activeClass="border-emerald-600 bg-emerald-600 text-white"
+        onclick={() => toggleTool('select')}
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" d="M8 5h8M12 5v14M8 19h8" />
+      </ToolButton>
+
+      <ToolButton
+        label="Select objects"
+        tip={'Select objects: drag a box around signatures, text, shapes, and images to select them together (or hold Alt and drag)'}
+        active={$activeTool === 'objects'}
+        activeClass="border-blue-600 bg-blue-600 text-white"
+        onclick={() => toggleTool('objects')}
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.5 2.5" d="M4 4h12v8M4 4v12h8" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M13 13l7 2.5-3 1.5-1.5 3z" />
+      </ToolButton>
+
+      <ToolButton
+        label="Recognize text"
+        tip={'Recognize text (OCR): make scanned text searchable and copyable, on this page, every page, or an area'}
+        active={$ocrAreaMode}
+        activeClass="border-cyan-600 bg-cyan-600 text-white"
+        disabled={isOcrRunning($ocrStatus)}
+        menuOpen={ocrMenu !== null}
+        onclick={toggleOcrMenu}
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" d={MENU_ICONS.recognize} />
+      </ToolButton>
+      <ToolButton
+        label="Add Text"
+        tip={'Add Text: click on the document to place a text box'}
+        active={$activeTool === 'text'}
+        activeClass="border-blue-600 bg-blue-600 text-white"
+        onclick={() => toggleTool('text')}
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14M12 4v16" />
+      </ToolButton>
+
+      <ToolButton
+        label="Comment"
+        tip={'Comment: click on the document to leave a sticky note'}
+        active={$activeTool === 'comment'}
+        activeClass="border-amber-500 bg-amber-500 text-white"
+        onclick={() => toggleTool('comment')}
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H8l-4 4V5Z" />
+      </ToolButton>
+
+      <ToolButton
+        label="Watermark"
+        tip={'Watermark: stamp a word or a picture across every page'}
+        active={$activeTool === 'watermark'}
+        activeClass="border-amber-600 bg-amber-600 text-white"
+        onclick={() => toggleTool('watermark')}
+      >
+        <rect x="5" y="3" width="14" height="18" rx="1.5" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M8.5 15.5l7-7M8.5 11.5l3-3M12.5 15.5l3-3" />
+      </ToolButton>
+
+      <ToolButton
+        label="Signature"
+        tip={'Signature: open the signature panel to place, manage, and watermark signatures'}
+        active={$activeTool === 'signature'}
+        activeClass="border-indigo-600 bg-indigo-600 text-white"
+        onclick={() => toggleTool('signature')}
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 15c2-5 4-8 5.5-8S9 13 11 13s2.5-4.5 4.5-4.5S16 13 18 13c1 0 2-1 3-2.5" />
+        <path stroke-linecap="round" d="M3 20h18" />
+      </ToolButton>
+
+      <ToolButton
+        label="Shapes"
+        tip={'Shapes: drag on the page to draw a shape, line, or arrow'}
+        active={$activeTool === 'shapes'}
+        activeClass="border-fuchsia-600 bg-fuchsia-600 text-white"
+        onclick={() => toggleTool('shapes')}
+      >
+        <rect x="3" y="11" width="10" height="10" rx="1" />
+        <circle cx="16" cy="8" r="5" />
+      </ToolButton>
+
+      <label
+        aria-label="Add image"
+        use:tooltip={'Add image: place a picture or logo on the page (or drop an image file onto a page)'}
+        class="{toolButtonClass} cursor-pointer border-neutral-200 text-neutral-600 hover:bg-neutral-100
+          dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800"
+      >
+        <input type="file" accept={IMAGE_ACCEPT} class="hidden" onchange={onImagePicked} />
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-          <path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6" />
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <circle cx="9" cy="10" r="2" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 16l-5-5-9 9" />
         </svg>
-      </button>
-      <select
-        aria-label="Go to page"
-        use:tooltip={'Go to page'}
-        class="min-w-[4.5rem] rounded-full border-none bg-transparent px-1 py-0.5 text-center text-xs tabular-nums
-          text-neutral-500 hover:bg-neutral-100 focus:outline-none focus:ring-1 focus:ring-blue-400
-          disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent
-          dark:text-neutral-400 dark:hover:bg-neutral-800"
-        disabled={pageCount <= 1}
-        value={$activeDocument?.pageNumber}
-        onchange={(e) => editorStore.goToPage(Number((e.target as HTMLSelectElement).value))}
+      </label>
+
+      <ToolButton
+        label="Redact"
+        tip={'Redact: draw a box to permanently remove content from the exported PDF'}
+        active={$activeTool === 'redact'}
+        activeClass="border-red-600 bg-red-600 text-white"
+        onclick={() => toggleTool('redact')}
       >
-        {#each pageNumbers as pageNumber (pageNumber)}
-          <option value={pageNumber}>Page {pageNumber} / {pageCount}</option>
-        {/each}
-      </select>
-      <button
-        type="button"
-        aria-label="Next page"
-        use:tooltip={'Next page (→)'}
-        class={iconButtonClass}
-        disabled={($activeDocument?.pageNumber ?? 1) >= pageCount}
-        onclick={() => editorStore.nextPage()}
+        <rect x="4" y="4" width="16" height="16" rx="2" />
+        <path stroke-linecap="round" d="M8 12h8" />
+      </ToolButton>
+
+      <ToolButton
+        label="Page numbers, header & footer"
+        tip={'Page numbers, header & footer: number the pages, or add text along their top and bottom'}
+        active={$activeTool === 'pageNumbers'}
+        activeClass="border-teal-600 bg-teal-600 text-white"
+        onclick={() => toggleTool('pageNumbers')}
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-          <path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" />
-        </svg>
-      </button>
+        <rect x="5" y="3" width="14" height="18" rx="1.5" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M11 14.5l1.5-1V18M10.5 18h3.5" />
+      </ToolButton>
+
+      <ToolButton
+        label="Crop"
+        tip={'Crop: drag on a page to frame the part to keep'}
+        active={$activeTool === 'crop'}
+        activeClass="border-orange-600 bg-orange-600 text-white"
+        onclick={() => toggleTool('crop')}
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />
+      </ToolButton>
+
+      <ToolButton
+        label="Screenshot"
+        tip={'Screenshot: click a page to capture all of it, or drag to capture an area'}
+        active={$activeTool === 'screenshot'}
+        activeClass="border-sky-600 bg-sky-600 text-white"
+        onclick={() => toggleTool('screenshot')}
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+        <circle cx="12" cy="12" r="3" />
+      </ToolButton>
     </div>
-
-    <div class={groupClass}>
-      <button
-        type="button"
-        aria-label="Zoom out"
-        use:tooltip={'Zoom out (Ctrl+−, or Ctrl+scroll)'}
-        class={iconButtonClass}
-        onclick={() => editorStore.zoomOut()}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-          <path stroke-linecap="round" d="M5 12h14" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        aria-label="Zoom level"
-        aria-haspopup="menu"
-        aria-expanded={zoomMenu !== null}
-        use:tooltip={'Zoom level and fit (Ctrl+0: 100%)'}
-        class="w-12 rounded-full px-1 py-0.5 text-center text-xs tabular-nums text-neutral-500 hover:bg-neutral-100
-          dark:text-neutral-400 dark:hover:bg-neutral-800"
-        onclick={toggleZoomMenu}
-      >
-        {zoomPercent}%
-      </button>
-      {#if zoomMenu}
-        <ContextMenu x={zoomMenu.x} y={zoomMenu.y} items={zoomMenuItems} onClose={closeZoomMenu} above />
-      {/if}
-      <button
-        type="button"
-        aria-label="Zoom in"
-        use:tooltip={'Zoom in (Ctrl+=, or Ctrl+scroll)'}
-        class={iconButtonClass}
-        onclick={() => editorStore.zoomIn()}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-          <path stroke-linecap="round" d="M12 5v14M5 12h14" />
-        </svg>
-      </button>
-    </div>
-
-    <div class={groupClass}>
-      <button
-        type="button"
-        aria-label="Rotate left"
-        use:tooltip={'Rotate left'}
-        class={iconButtonClass}
-        onclick={() => editorStore.rotateLeft()}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-          <rect x="8" y="6" width="12" height="15" rx="1.5" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M5 9a5 5 0 0 1 5-5h1" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v4h4" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        aria-label="Rotate right"
-        use:tooltip={'Rotate right'}
-        class={iconButtonClass}
-        onclick={() => editorStore.rotateRight()}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-          <rect x="4" y="6" width="12" height="15" rx="1.5" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9a5 5 0 0 0-5-5h-1" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M20 4v4h-4" />
-        </svg>
-      </button>
-    </div>
-
-    <!-- The tools, in one row without dividers: the everyday ones first. -->
-    <ToolButton
-      label="Move"
-      tip={'Move: drag existing signatures, text, or redactions around (default)'}
-      active={moveModeActive}
-      activeClass="border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
-      onclick={activateMoveMode}
-    >
-      <path
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        d="M9 11.5V6a1.5 1.5 0 0 1 3 0v5M12 11.5V5a1.5 1.5 0 0 1 3 0v6.5M15 11.5V7a1.5 1.5 0 0 1 3 0v7c0 3.31-2.69 6-6 6h-1c-2 0-3-.5-4-2l-2.7-3.6a1.4 1.4 0 0 1 .3-1.9 1.4 1.4 0 0 1 1.8.1L9 15"
-      />
-    </ToolButton>
-
-    <ToolButton
-      label="Select"
-      tip={'Select: drag over the document to select and copy its real text'}
-      active={$activeTool === 'select'}
-      activeClass="border-emerald-600 bg-emerald-600 text-white"
-      onclick={() => toggleTool('select')}
-    >
-      <path stroke-linecap="round" stroke-linejoin="round" d="M8 5h8M12 5v14M8 19h8" />
-    </ToolButton>
-
-    <ToolButton
-      label="Select objects"
-      tip={'Select objects: drag a box around signatures, text, shapes, and images to select them together (or hold Alt and drag)'}
-      active={$activeTool === 'objects'}
-      activeClass="border-blue-600 bg-blue-600 text-white"
-      onclick={() => toggleTool('objects')}
-    >
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.5 2.5" d="M4 4h12v8M4 4v12h8" />
-      <path stroke-linecap="round" stroke-linejoin="round" d="M13 13l7 2.5-3 1.5-1.5 3z" />
-    </ToolButton>
-
-    <ToolButton
-      label="Recognize text"
-      tip={'Recognize text (OCR): make scanned text searchable and copyable, on this page, every page, or an area'}
-      active={$ocrAreaMode}
-      activeClass="border-cyan-600 bg-cyan-600 text-white"
-      disabled={isOcrRunning($ocrStatus)}
-      menuOpen={ocrMenu !== null}
-      onclick={toggleOcrMenu}
-    >
-      <path stroke-linecap="round" stroke-linejoin="round" d={MENU_ICONS.recognize} />
-    </ToolButton>
-    {#if ocrMenu}
-      <ContextMenu x={ocrMenu.x} y={ocrMenu.y} items={ocrMenuItems} onClose={closeOcrMenu} above />
-    {/if}
-
-    <ToolButton
-      label="Add Text"
-      tip={'Add Text: click on the document to place a text box'}
-      active={$activeTool === 'text'}
-      activeClass="border-blue-600 bg-blue-600 text-white"
-      onclick={() => toggleTool('text')}
-    >
-      <path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14M12 4v16" />
-    </ToolButton>
-
-    <ToolButton
-      label="Comment"
-      tip={'Comment: click on the document to leave a sticky note'}
-      active={$activeTool === 'comment'}
-      activeClass="border-amber-500 bg-amber-500 text-white"
-      onclick={() => toggleTool('comment')}
-    >
-      <path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H8l-4 4V5Z" />
-    </ToolButton>
-
-    <ToolButton
-      label="Watermark"
-      tip={'Watermark: stamp a word or a picture across every page'}
-      active={$activeTool === 'watermark'}
-      activeClass="border-amber-600 bg-amber-600 text-white"
-      onclick={() => toggleTool('watermark')}
-    >
-      <rect x="5" y="3" width="14" height="18" rx="1.5" />
-      <path stroke-linecap="round" stroke-linejoin="round" d="M8.5 15.5l7-7M8.5 11.5l3-3M12.5 15.5l3-3" />
-    </ToolButton>
-
-    <ToolButton
-      label="Signature"
-      tip={'Signature: open the signature panel to place, manage, and watermark signatures'}
-      active={$activeTool === 'signature'}
-      activeClass="border-indigo-600 bg-indigo-600 text-white"
-      onclick={() => toggleTool('signature')}
-    >
-      <path stroke-linecap="round" stroke-linejoin="round" d="M3 15c2-5 4-8 5.5-8S9 13 11 13s2.5-4.5 4.5-4.5S16 13 18 13c1 0 2-1 3-2.5" />
-      <path stroke-linecap="round" d="M3 20h18" />
-    </ToolButton>
-
-    <ToolButton
-      label="Shapes"
-      tip={'Shapes: drag on the page to draw a shape, line, or arrow'}
-      active={$activeTool === 'shapes'}
-      activeClass="border-fuchsia-600 bg-fuchsia-600 text-white"
-      onclick={() => toggleTool('shapes')}
-    >
-      <rect x="3" y="11" width="10" height="10" rx="1" />
-      <circle cx="16" cy="8" r="5" />
-    </ToolButton>
-
-    <label
-      aria-label="Add image"
-      use:tooltip={'Add image: place a picture or logo on the page (or drop an image file onto a page)'}
-      class="{toolButtonClass} cursor-pointer border-neutral-200 text-neutral-600 hover:bg-neutral-100
-        dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800"
-    >
-      <input type="file" accept={IMAGE_ACCEPT} class="hidden" onchange={onImagePicked} />
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-        <rect x="3" y="4" width="18" height="16" rx="2" />
-        <circle cx="9" cy="10" r="2" />
-        <path stroke-linecap="round" stroke-linejoin="round" d="M21 16l-5-5-9 9" />
-      </svg>
-    </label>
-
-    <ToolButton
-      label="Redact"
-      tip={'Redact: draw a box to permanently remove content from the exported PDF'}
-      active={$activeTool === 'redact'}
-      activeClass="border-red-600 bg-red-600 text-white"
-      onclick={() => toggleTool('redact')}
-    >
-      <rect x="4" y="4" width="16" height="16" rx="2" />
-      <path stroke-linecap="round" d="M8 12h8" />
-    </ToolButton>
-
-    <ToolButton
-      label="Page numbers, header & footer"
-      tip={'Page numbers, header & footer: number the pages, or add text along their top and bottom'}
-      active={$activeTool === 'pageNumbers'}
-      activeClass="border-teal-600 bg-teal-600 text-white"
-      onclick={() => toggleTool('pageNumbers')}
-    >
-      <rect x="5" y="3" width="14" height="18" rx="1.5" />
-      <path stroke-linecap="round" stroke-linejoin="round" d="M11 14.5l1.5-1V18M10.5 18h3.5" />
-    </ToolButton>
-
-    <ToolButton
-      label="Crop"
-      tip={'Crop: drag on a page to frame the part to keep'}
-      active={$activeTool === 'crop'}
-      activeClass="border-orange-600 bg-orange-600 text-white"
-      onclick={() => toggleTool('crop')}
-    >
-      <path stroke-linecap="round" stroke-linejoin="round" d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />
-    </ToolButton>
-
-    <ToolButton
-      label="Screenshot"
-      tip={'Screenshot: click a page to capture all of it, or drag to capture an area'}
-      active={$activeTool === 'screenshot'}
-      activeClass="border-sky-600 bg-sky-600 text-white"
-      onclick={() => toggleTool('screenshot')}
-    >
-      <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
-      <circle cx="12" cy="12" r="3" />
-    </ToolButton>
   </div>
+  {#if ocrMenu}
+    <ContextMenu x={ocrMenu.x} y={ocrMenu.y} items={ocrMenuItems} onClose={closeOcrMenu} above />
+  {/if}
 </div>
