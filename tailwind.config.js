@@ -5,5 +5,8 @@ export default {
   theme: {
     extend: {},
   },
-  plugins: [],
+  plugins: [
+    // `touch:` for what a mouse only shows on hover.
+    ({ addVariant }) => addVariant('touch', '@media (hover: none)'),
+  ],
 };

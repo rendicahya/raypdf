@@ -362,7 +362,7 @@
     <div
       bind:this={saveMenuEl}
       role="menu"
-      class="absolute right-0 top-full z-40 mt-1 max-h-[calc(100vh-4rem)] w-72 overflow-y-auto rounded-lg border
+      class="absolute right-0 top-full z-40 mt-1 max-h-[calc(100dvh-4rem)] w-72 overflow-y-auto rounded-lg border
         border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
     >
       {@render heading('PDF', false)}

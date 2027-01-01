@@ -49,7 +49,7 @@
               type="button"
               aria-label="Delete comment"
               use:tooltip={'Delete comment'}
-              class="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 opacity-0
+              class="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 opacity-0 touch:opacity-100
                 transition-opacity hover:bg-red-50 hover:text-red-500 focus:opacity-100 group-hover:opacity-100
                 dark:hover:bg-red-950/50"
               onclick={() => editorStore.removeComment(comment.id)}

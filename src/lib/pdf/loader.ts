@@ -46,13 +46,27 @@ const pendingRenders = new WeakMap<HTMLCanvasElement, RenderClaim>();
 
 type PdfPage = Awaited<ReturnType<PdfDocument['getPage']>>;
 
+// Past twice the resolution the eye gains little for the memory, and phones
+// refuse a canvas of more than about 16.7 million pixels.
+const MAX_SHARP_RATIO = 2;
+const MAX_CANVAS_PIXELS = 16_000_000;
+
+/** How many canvas pixels to draw per CSS pixel for a page of this size on this screen; 1 on an ordinary one. */
+function sharpRatio({ width, height }: { width: number; height: number }): number {
+  const most = Math.sqrt(MAX_CANVAS_PIXELS / (width * height));
+  return Math.max(1, Math.min(window.devicePixelRatio || 1, MAX_SHARP_RATIO, most));
+}
+
 /**
- * Draws a page onto `canvas`, sized to the page at `scale`. Resolves true once
- * it's drawn, false if a newer render on the same canvas took over.
+ * Draws a page onto `canvas`, sized to the page at `scale`. Resolves to that
+ * size once it's drawn, null if a newer render on the same canvas took over.
  *
  * With `buffered`, the page is drawn on a canvas of its own and copied over in
  * one step at the end, so the old drawing stays on screen meanwhile (a zoom
  * shows it stretched until the sharp one is ready) instead of a blank canvas.
+ *
+ * With `sharp`, it's drawn at the screen's own resolution (`sharpRatio`) and
+ * the canvas is given its size on the page in CSS.
  */
 export async function renderPageToCanvas(
   doc: PdfDocument,
@@ -60,23 +74,32 @@ export async function renderPageToCanvas(
   canvas: HTMLCanvasElement,
   scale = 1.5,
   extraRotation = 0,
-  { buffered = false }: { buffered?: boolean } = {},
-): Promise<boolean> {
+  { buffered = false, sharp = false }: { buffered?: boolean; sharp?: boolean } = {},
+): Promise<{ width: number; height: number } | null> {
   pendingRenders.get(canvas)?.task?.cancel();
   const myClaim: RenderClaim = {};
   pendingRenders.set(canvas, myClaim);
 
   const page = await doc.getPage(pageNumber);
-  if (pendingRenders.get(canvas) !== myClaim) return false; // superseded while awaiting
+  if (pendingRenders.get(canvas) !== myClaim) return null; // superseded while awaiting
 
   const rotation = getTotalRotation(page, extraRotation);
-  const viewport = page.getViewport({ scale, rotation });
+  const shown = page.getViewport({ scale, rotation });
+  const size = { width: Math.floor(shown.width), height: Math.floor(shown.height) };
+  const ratio = sharp ? sharpRatio(size) : 1;
+  const viewport = ratio === 1 ? shown : page.getViewport({ scale: scale * ratio, rotation });
+  const fitToPage = () => {
+    if (!sharp) return;
+    canvas.style.width = `${size.width}px`;
+    canvas.style.height = `${size.height}px`;
+  };
   const target = buffered ? document.createElement('canvas') : canvas;
   const context = target.getContext('2d');
   if (!context) throw new Error('Canvas 2D context unavailable');
 
   target.width = viewport.width;
   target.height = viewport.height;
+  if (!buffered) fitToPage();
 
   const renderTask = page.render({ canvas: target, canvasContext: context, viewport });
   myClaim.task = renderTask;
@@ -86,7 +109,7 @@ export async function renderPageToCanvas(
     // A render cancelled by a newer one isn't a real failure — the newer
     // render will finish and draw the correct frame.
     if (!(e instanceof Error) || e.name !== 'RenderingCancelledException') throw e;
-    return false;
+    return null;
   } finally {
     if (pendingRenders.get(canvas) === myClaim) pendingRenders.delete(canvas);
   }
@@ -94,8 +117,9 @@ export async function renderPageToCanvas(
     // Resizing clears the canvas; drawing right after, in the same task, means no blank frame.
     canvas.width = target.width;
     canvas.height = target.height;
+    fitToPage();
     canvas.getContext('2d')?.drawImage(target, 0, 0);
     target.width = 0; // frees its memory now rather than at garbage collection
   }
-  return true;
+  return size;
 }

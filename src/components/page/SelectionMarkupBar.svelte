@@ -55,10 +55,10 @@
   }}
 >
   {#if font}
-    <span class="max-w-[13rem] truncate px-1.5 text-neutral-500 dark:text-neutral-400" use:tooltip={font.detail}>
+    <span class="max-w-[13rem] truncate px-1.5 max-sm:hidden text-neutral-500 dark:text-neutral-400" use:tooltip={font.detail}>
       {font.label}
     </span>
-    <span class="mx-1 h-4 w-px shrink-0 bg-neutral-200 dark:bg-neutral-700"></span>
+    <span class="mx-1 h-4 w-px shrink-0 bg-neutral-200 max-sm:hidden dark:bg-neutral-700"></span>
   {/if}
   <!-- Click only: the bar's pointerdown keeps the selection, and the bar stays. -->
   <button

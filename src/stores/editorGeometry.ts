@@ -12,9 +12,15 @@ import {
 } from './editorTypes';
 
 export const DEFAULT_RENDER_SCALE = 1.5;
-const MIN_RENDER_SCALE = 0.5;
+const MIN_RENDER_SCALE = 0.3; // a landscape page across a phone
 const MAX_RENDER_SCALE = 4;
 export const ZOOM_STEP = 1.2;
+
+/** What text sizes set in Add Text's panel, which are for 100%, are multiplied by at this zoom. */
+export const textUnit = (renderScale: number) => renderScale / DEFAULT_RENDER_SCALE;
+
+/** The longest side of a signature just placed, in pixels: smaller where the page is shown smaller than 100%. */
+export const signatureSize = (renderScale: number) => 180 * Math.min(1, renderScale / DEFAULT_RENDER_SCALE);
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);

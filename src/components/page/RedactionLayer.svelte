@@ -129,7 +129,7 @@
         type="button"
         aria-label="Remove redacted area"
         title="Remove redacted area"
-        class="absolute -right-1.5 -top-1.5 flex h-5 w-5 touch-none items-center justify-center rounded-full
+        class="absolute -right-1.5 -top-1.5 touch:-right-6 touch:-top-6 flex h-5 w-5 touch-none items-center justify-center rounded-full
           border border-white bg-red-500 text-white shadow transition-colors hover:bg-red-600"
         onpointerdown={(e) => e.stopPropagation()}
         onclick={(e) => {

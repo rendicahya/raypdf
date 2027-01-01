@@ -263,3 +263,12 @@ body {
   }
 }
 
+
+/* The corner handles are small for a finger, so each takes touches a little around it too. */
+@media (pointer: coarse) {
+  [data-resize-handle]::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
+  }
+}

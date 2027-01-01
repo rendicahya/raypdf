@@ -27,20 +27,31 @@
     maxWidth: number;
     /** How many rows it takes (bound by EditorView). */
     rows?: number;
+    /** Leaves only the messages above the toolbar (on a phone, while a tool's options are open). */
+    barHidden?: boolean;
   }
 
-  let { maxWidth, rows = $bindable(1) }: Props = $props();
+  let { maxWidth, rows = $bindable(1), barHidden = false }: Props = $props();
 
   // Every tool stays in sight: when one row doesn't fit (a small window, or
   // the tool panel open), the tools go on a row of their own under the page
-  // controls, or two. Only when even the page controls don't fit does the
-  // toolbar stay one row that scrolls sideways.
+  // controls, or two. When even the page controls don't fit (a phone), they go
+  // without the previous / next page and zoom in / out buttons: scrolling, the
+  // page list, and the zoom menu do the same. Anything narrower still is one
+  // row that scrolls sideways.
   const TOOL_SIZE = 36;
   const EDGES = 18; // the bar's own padding and border
   const ROW_GAP = 4; // gap-1
   const STACKED_GAP = 2; // gap-0.5
   const GROUP_GAP = 6; // gap-1.5
+  const TOUCH_GAP = 8; // gap-2, on a phone
   let navWidth = $state(0);
+  // How wide the page controls are with every button, kept from before any were left out.
+  let fullNavWidth = $state(0);
+  const compact = $derived(fullNavWidth > 0 && maxWidth > 0 && fullNavWidth > maxWidth - EDGES);
+  $effect(() => {
+    if (!compact && navWidth > 0) fullNavWidth = navWidth;
+  });
   let toolsEl: HTMLDivElement | undefined = $state();
   const toolCount = $derived(toolsEl?.childElementCount ?? 0);
   const rowOf = (count: number, gap: number) => count * TOOL_SIZE + (count - 1) * gap;
@@ -324,6 +335,7 @@
       bg-white/90 px-2 py-1.5 shadow-lg backdrop-blur transition-opacity duration-500 dark:border-neutral-800
       dark:bg-neutral-900/90 {stacked ? 'flex-col gap-1 rounded-[1.75rem]' : 'gap-1.5 rounded-full'}"
     class:opacity-40={faded}
+    class:hidden={barHidden}
     onpointerenter={() => (hovered = true)}
     onpointerleave={() => (hovered = false)}
     onfocusin={(e) => (focused = (e.target as Element).matches(':focus-visible'))}
@@ -359,18 +371,20 @@
       </div>
 
       <div class={groupClass}>
-        <button
-          type="button"
-          aria-label="Previous page"
-          use:tooltip={'Previous page (←)'}
-          class={iconButtonClass}
-          disabled={($activeDocument?.pageNumber ?? 1) <= 1}
-          onclick={() => editorStore.prevPage()}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6" />
-          </svg>
-        </button>
+        {#if !compact}
+          <button
+            type="button"
+            aria-label="Previous page"
+            use:tooltip={'Previous page (←)'}
+            class={iconButtonClass}
+            disabled={($activeDocument?.pageNumber ?? 1) <= 1}
+            onclick={() => editorStore.prevPage()}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
+        {/if}
         <select
           aria-label="Go to page"
           use:tooltip={'Go to page'}
@@ -386,32 +400,36 @@
             <option value={pageNumber}>Page {pageNumber} / {pageCount}</option>
           {/each}
         </select>
-        <button
-          type="button"
-          aria-label="Next page"
-          use:tooltip={'Next page (→)'}
-          class={iconButtonClass}
-          disabled={($activeDocument?.pageNumber ?? 1) >= pageCount}
-          onclick={() => editorStore.nextPage()}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" />
-          </svg>
-        </button>
+        {#if !compact}
+          <button
+            type="button"
+            aria-label="Next page"
+            use:tooltip={'Next page (→)'}
+            class={iconButtonClass}
+            disabled={($activeDocument?.pageNumber ?? 1) >= pageCount}
+            onclick={() => editorStore.nextPage()}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" />
+            </svg>
+          </button>
+        {/if}
       </div>
 
       <div class={groupClass}>
-        <button
-          type="button"
-          aria-label="Zoom out"
-          use:tooltip={'Zoom out (Ctrl+−, or Ctrl+scroll)'}
-          class={iconButtonClass}
-          onclick={() => editorStore.zoomOut()}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-            <path stroke-linecap="round" d="M5 12h14" />
-          </svg>
-        </button>
+        {#if !compact}
+          <button
+            type="button"
+            aria-label="Zoom out"
+            use:tooltip={'Zoom out (Ctrl+−, or Ctrl+scroll)'}
+            class={iconButtonClass}
+            onclick={() => editorStore.zoomOut()}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+              <path stroke-linecap="round" d="M5 12h14" />
+            </svg>
+          </button>
+        {/if}
         <button
           type="button"
           aria-label="Zoom level"
@@ -427,17 +445,19 @@
         {#if zoomMenu}
           <ContextMenu x={zoomMenu.x} y={zoomMenu.y} items={zoomMenuItems} onClose={closeZoomMenu} above />
         {/if}
-        <button
-          type="button"
-          aria-label="Zoom in"
-          use:tooltip={'Zoom in (Ctrl+=, or Ctrl+scroll)'}
-          class={iconButtonClass}
-          onclick={() => editorStore.zoomIn()}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-            <path stroke-linecap="round" d="M12 5v14M5 12h14" />
-          </svg>
-        </button>
+        {#if !compact}
+          <button
+            type="button"
+            aria-label="Zoom in"
+            use:tooltip={'Zoom in (Ctrl+=, or Ctrl+scroll)'}
+            class={iconButtonClass}
+            onclick={() => editorStore.zoomIn()}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
+              <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        {/if}
       </div>
 
       <div class={groupClass}>
@@ -474,8 +494,8 @@
     <!-- The tools, without dividers: the everyday ones first. -->
     <div
       bind:this={toolsEl}
-      class="flex shrink-0 items-center {stacked ? 'flex-wrap justify-center gap-x-0.5 gap-y-1' : 'gap-1'}"
-      style:max-width={layout === 'three' ? `${rowOf(Math.ceil(toolCount / 2), STACKED_GAP)}px` : null}
+      class="flex shrink-0 items-center {stacked ? `flex-wrap justify-center gap-y-1 ${compact ? 'gap-x-2' : 'gap-x-0.5'}` : 'gap-1'}"
+      style:max-width={layout === 'three' ? `${rowOf(Math.ceil(toolCount / 2), compact ? TOUCH_GAP : STACKED_GAP)}px` : null}
     >
       <ToolButton
         label="Move"

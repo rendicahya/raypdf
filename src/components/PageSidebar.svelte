@@ -10,6 +10,9 @@
     PAGE_GRID_MAX_SIZE,
     PAGE_GRID_STEP,
     stepPageGridSize,
+    narrowScreen,
+    closePageDrawer,
+    isTouch,
     PAGE_SIDEBAR_MIN_WIDTH,
     PAGE_SIDEBAR_MAX_WIDTH,
     PAGE_SIDEBAR_DEFAULT_WIDTH,
@@ -219,9 +222,14 @@
       // Starting a selection includes the page being viewed, like a file list.
       if (!selecting && pageNumber !== activePageNumber) selected = [activePageNumber];
       togglePage(pageNumber);
+    } else if (selecting && isTouch()) {
+      // There's no Ctrl to hold: once one page is ticked, a tap ticks another.
+      togglePage(pageNumber);
+      return;
     } else {
       clearSelection();
       anchor = pageNumber;
+      if (!grid) closePageDrawer();
     }
     editorStore.goToPage(pageNumber);
   }
@@ -612,7 +620,11 @@
 
 {#if grid || $pageSidebarOpen}
   <div
-    class="relative flex flex-col {grid ? 'min-w-0 flex-1' : 'shrink-0'}"
+    class="flex flex-col {grid
+      ? 'relative min-w-0 flex-1'
+      : $narrowScreen
+        ? 'absolute inset-y-0 left-0 z-[68] max-w-[80vw] shadow-2xl'
+        : 'relative shrink-0'}"
     style:width={grid ? null : `${$pageSidebarWidth}px`}
   >
   {#if grid}
@@ -623,7 +635,7 @@
       <span class="font-medium">
         {pageNumbers.length} {pageNumbers.length === 1 ? 'page' : 'pages'}
       </span>
-      <span class="text-xs text-neutral-500 dark:text-neutral-400">
+      <span class="text-xs text-neutral-500 touch:hidden dark:text-neutral-400">
         Drag pages to reorder · Ctrl/Shift-click to select several · double-click to open
       </span>
       <div class="ml-auto flex items-center gap-1">
@@ -651,7 +663,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l6-6m0 0-6-6m6 6H9a6 6 0 0 0 0 12h3" />
           </svg>
         </button>
-        <div class="ml-2 flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
+        <div class="ml-2 max-sm:hidden flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
           <button
             type="button"
             class="{actionButtonClass} !h-7 !w-7"
@@ -742,9 +754,9 @@
   <aside
     data-thumbnail-scroll
     class="min-h-0 w-full flex-1 select-none overflow-y-auto bg-neutral-50 dark:bg-neutral-900 {grid
-      ? 'grid content-start justify-center gap-4 p-6'
+      ? 'grid content-start justify-center gap-4 p-6 max-sm:px-3'
       : 'flex flex-col gap-2 border-r border-neutral-200 p-3 dark:border-neutral-800'}"
-    style:grid-template-columns={grid ? `repeat(auto-fill, ${$pageGridSize}px)` : null}
+    style:grid-template-columns={grid ? `repeat(auto-fill, min(${$pageGridSize}px, calc(50% - 8px)))` : null}
     class:opacity-60={busy}
     aria-busy={busy}
     bind:this={asideEl}
@@ -896,7 +908,7 @@
               class="absolute bottom-1.5 left-2 h-3.5 w-3.5 cursor-pointer rounded border-neutral-300 text-blue-600
                 transition-opacity focus:ring-blue-500 dark:border-neutral-600 {selecting
                 ? 'opacity-100'
-                : 'opacity-0 group-hover:opacity-100 focus:opacity-100'}"
+                : 'opacity-0 touch:opacity-100 group-hover:opacity-100 focus:opacity-100'}"
               checked={selectedSet.has(pageNumber)}
               disabled={busy}
               onclick={(e) => {
@@ -911,6 +923,18 @@
                 e.currentTarget.checked = selected.includes(pageNumber);
               }}
             />
+            <!-- The right-click menu, where there's no right-click. -->
+            <button
+              type="button"
+              aria-label="Page {pageNumber} actions"
+              class="absolute bottom-0 right-0.5 hidden h-7 w-8 items-center justify-center rounded-md text-neutral-500
+                touch:flex dark:text-neutral-400"
+              onclick={(e) => onThumbnailContextMenu(e, pageNumber)}
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4" aria-hidden="true">
+                <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
+              </svg>
+            </button>
           {:else}
             <!-- The same box as a PageThumbnail that isn't drawn yet. -->
             <div class="flex w-full flex-col items-center gap-1 border-2 border-transparent p-1">

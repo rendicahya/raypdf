@@ -346,7 +346,7 @@
             aria-pressed={font === option}
             aria-label="{option} style"
             class="flex h-16 items-center justify-center overflow-hidden rounded-lg border bg-white px-2
-              text-3xl transition-colors {font === option
+              text-3xl max-sm:text-2xl transition-colors {font === option
               ? 'border-blue-500 ring-2 ring-blue-400/40'
               : 'border-neutral-200 hover:border-neutral-300 dark:border-neutral-700'}"
             style:font-family={`"${option}", cursive`}

@@ -40,6 +40,7 @@
   } from '../../stores/editor';
   import { tooltip } from '../../lib/utils/tooltip';
   import { wheelRange } from '../../lib/utils/wheelRange';
+  import { textUnit } from '../../stores/editorGeometry';
   import PanelHeader from './PanelHeader.svelte';
 
   interface Props {
@@ -71,8 +72,19 @@
     $activeDocument?.texts.find((t) => t.id === $selectedTextId),
   );
 
+  // A box's sizes are in pixels at the current zoom; the panel's are for 100%.
+  const unit = $derived(textUnit($editorStore.renderScale));
+  const atFullSize = (px: number) => Math.round((px / unit) * 100) / 100;
+
   const style: TextStyle = $derived(
-    selected ?? {
+    selected
+      ? {
+          ...selected,
+          fontSize: atFullSize(selected.fontSize),
+          letterSpacing: atFullSize(selected.letterSpacing),
+          wordSpacing: atFullSize(selected.wordSpacing),
+        }
+      : {
       fontFamily: $defaultTextFontFamily,
       fontSize: $defaultTextFontSize,
       bold: $defaultTextBold,
@@ -93,7 +105,14 @@
   // Edits apply to the selected box and always become the style for the next
   // box placed, so the next box matches the last one styled.
   function setStyle(partial: Partial<TextStyle>) {
-    if (selected) editorStore.updateText(selected.id, partial);
+    if (selected) {
+      const scaled = { ...partial };
+      for (const field of ['fontSize', 'letterSpacing', 'wordSpacing'] as const) {
+        const value = scaled[field];
+        if (value !== undefined) scaled[field] = value * unit;
+      }
+      editorStore.updateText(selected.id, scaled);
+    }
     if (partial.fontFamily !== undefined) defaultTextFontFamily.set(partial.fontFamily);
     if (partial.fontSize !== undefined) defaultTextFontSize.set(partial.fontSize);
     if (partial.bold !== undefined) defaultTextBold.set(partial.bold);

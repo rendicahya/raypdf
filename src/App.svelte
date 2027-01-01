@@ -177,9 +177,9 @@
 <svelte:window oncontextmenu={(e) => e.preventDefault()} />
 
 <main
-  class="min-h-screen"
+  class:min-h-screen={!readyForEditor}
   class:flex={readyForEditor}
-  class:h-screen={readyForEditor}
+  class:h-dvh={readyForEditor}
   class:flex-col={readyForEditor}
   ondragenter={onPageDragEnter}
   ondragover={onPageDragOver}

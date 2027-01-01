@@ -24,16 +24,17 @@
      own overlays (e.g. the screenshot tool's z-[60] cover). -->
 <header class="sticky top-0 z-[70] flex flex-col border-b border-neutral-200 bg-white/90
   backdrop-blur dark:border-neutral-800 dark:bg-neutral-950/90">
-  <div class="flex items-end gap-4 px-4 pb-0 pt-2">
+  <!-- On a phone the tabs get a row of their own under the buttons. -->
+  <div class="flex items-end gap-4 px-4 pb-0 pt-2 max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-0 max-sm:px-3">
     <span class="shrink-0 pb-2 text-lg font-bold tracking-tight">RayPDF</span>
 
-    <div class="flex min-w-0 flex-1 items-end gap-1 self-stretch overflow-x-auto">
+    <div class="flex min-w-0 flex-1 items-end gap-1 self-stretch overflow-x-auto max-sm:order-last max-sm:basis-full">
       <DocumentTabs />
 
       <label
-        class="flex shrink-0 cursor-pointer items-center justify-center rounded-t-lg border border-b-0
-          border-neutral-200 px-3 py-1.5 text-neutral-500 transition-colors hover:bg-neutral-100/60
-          hover:text-neutral-800 dark:border-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800/60
+        class="sticky right-0 z-10 flex shrink-0 cursor-pointer items-center justify-center rounded-t-lg border
+          border-b-0 border-neutral-200 bg-white px-3 py-1.5 text-neutral-500 transition-colors hover:bg-neutral-100
+          hover:text-neutral-800 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:bg-neutral-800
           dark:hover:text-neutral-100"
         aria-label="Add document"
         title="Add another PDF or Markdown file"
@@ -75,9 +76,9 @@
           <path stroke-linecap="round" stroke-linejoin="round" d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z M21 21l-4.3-4.3" />
         </svg>
       </button>
-      <FullscreenToggle />
+      <div class="max-sm:hidden"><FullscreenToggle /></div>
       <ThemeToggle />
-      <div class="ml-2">
+      <div class="ml-2 max-sm:ml-1">
         <ExportButton />
       </div>
     </div>

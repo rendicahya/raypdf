@@ -29,6 +29,7 @@
   import { wheelRange } from '../lib/utils/wheelRange';
   import { visibleCenter } from '../lib/utils/visibleCenter';
   import { clamp } from '../lib/utils/boxGeometry';
+  import { signatureSize } from '../stores/editorGeometry';
   import { SIGNATURE_DRAG_TYPE, SIGNATURE_GRAB_TYPE, grabFraction } from '../lib/signature/layout';
   import SignatureCreator from './SignatureCreator.svelte';
 
@@ -118,7 +119,7 @@
     // Simple click-to-place fallback for non-drag interactions (e.g. touch).
     const doc = $activeDocument;
     if (!doc || !sig.activeId) return;
-    const { width, height } = fitWithinBox(sig.naturalWidth, sig.naturalHeight);
+    const { width, height } = fitWithinBox(sig.naturalWidth, sig.naturalHeight, signatureSize($editorStore.renderScale));
     // In the middle of what's in view, or a click on a page scrolled down
     // would seem to do nothing.
     const page = document.querySelector<HTMLElement>(`[data-page-slot="${doc.pageNumber}"]`);
@@ -384,7 +385,7 @@
               aria-label="Delete {entry.label}"
               title="Delete this signature"
               class="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full border
-                border-white bg-neutral-500 text-white opacity-0 shadow transition-opacity hover:bg-red-600
+                border-white bg-neutral-500 text-white opacity-0 touch:opacity-100 shadow transition-opacity hover:bg-red-600
                 focus:opacity-100 group-hover:opacity-100 dark:border-neutral-900"
               onclick={() => requestDelete(entry.id)}
             >
@@ -543,7 +544,7 @@
                 type="button"
                 aria-label="Remove saved text"
                 class="mr-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-neutral-400
-                  opacity-0 transition-opacity hover:bg-neutral-200 hover:text-neutral-700 focus:opacity-100
+                  opacity-0 touch:opacity-100 transition-opacity hover:bg-neutral-200 hover:text-neutral-700 focus:opacity-100
                   group-hover:opacity-100 dark:hover:bg-neutral-700 dark:hover:text-neutral-100"
                 onclick={() => removeSavedWatermarkText(text)}
               >

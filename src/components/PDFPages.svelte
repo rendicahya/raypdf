@@ -1,3 +1,11 @@
+<script module lang="ts">
+  // The zoom fitToView last set, and the documents it has seen: a zoom the
+  // user picked is never changed, except that a newly opened document starts
+  // from 100% like the first.
+  let fittedScale: number | null = null;
+  const seen = new Set<string>();
+</script>
+
 <script lang="ts">
   import { tick } from 'svelte';
   import PDFViewer from './PDFViewer.svelte';
@@ -6,7 +14,8 @@
   import { getTotalRotation, isPasswordError, type PdfDocument } from '../lib/pdf/loader';
   import UnlockPdf from './UnlockPdf.svelte';
   import { watchNearView } from '../lib/utils/nearView';
-  import { editorStore, activeDocument } from '../stores/editor';
+  import { editorStore, activeDocument, DEFAULT_RENDER_SCALE } from '../stores/editor';
+  import { narrowScreen } from '../stores/layout';
   import { placeRequest } from '../stores/pageScroll';
 
   // The document as one continuous column of pages. Every page gets a
@@ -55,6 +64,8 @@
           return { width, height };
         });
         const changedFile = loaded !== pdfDoc;
+        if (!pdfDoc) fitToView(loadedSizes[Math.min(currentPage, loadedSizes.length) - 1], !seen.has(id));
+        seen.add(id);
         pdfDoc = loaded;
         loadedFile = file;
         sizes = loadedSizes;
@@ -81,6 +92,37 @@
     scrollEl ??= listEl?.closest<HTMLElement>('[data-pdf-scroll-container]') ?? null;
     return scrollEl;
   }
+
+  // A page wider than the view (a phone, a tablet, a large page) is shown
+  // smaller, so all of its width is in sight; never larger than 100%.
+  function fitToView(page: { width: number } | undefined, opened = false) {
+    const el = container();
+    if (!el || !page) return;
+    const now = $editorStore.renderScale;
+    if (now !== fittedScale && !(opened && now === DEFAULT_RENDER_SCALE)) return;
+    const style = getComputedStyle(el);
+    // Room for the scrollbar that appears with the pages, where it takes any.
+    const scrollbar = $narrowScreen ? 0 : 16;
+    const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - scrollbar;
+    if (room <= 0) return;
+    const scale = Math.min(DEFAULT_RENDER_SCALE, room / page.width);
+    if (scale !== now) editorStore.setRenderScale(scale);
+    fittedScale = $editorStore.renderScale;
+  }
+
+  // Turning a phone or tablet fits the page to its new width, unless zoomed since.
+  $effect(() => {
+    const el = container();
+    if (!el || !$narrowScreen) return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fitToView(sizes[currentPage - 1]);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
 
   function slotOf(page: number): HTMLElement | null {
     return listEl?.querySelector<HTMLElement>(`[data-page-slot="${page}"]`) ?? null;

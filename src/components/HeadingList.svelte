@@ -5,6 +5,7 @@
   import { onDestroy } from 'svelte';
   import { activeDocument } from '../stores/editor';
   import { scrollToPlace } from '../stores/pageScroll';
+  import { closePageDrawer } from '../stores/layout';
   import { headingOffsets, readHeadings, type Heading, type PageLinesCache } from '../lib/pdf/headings';
   import type { PdfDocument } from '../lib/pdf/loader';
   import { tooltip } from '../lib/utils/tooltip';
@@ -183,6 +184,7 @@
     picked = true;
     restedAt = null;
     scrollToPlace({ page: heading.page, y: offsets[index] ?? 0 });
+    closePageDrawer();
     cancelAnimationFrame(restFrame);
     restFrame = requestAnimationFrame(() => {
       restedAt = container()?.scrollTop ?? 0;

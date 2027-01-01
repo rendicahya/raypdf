@@ -157,7 +157,7 @@
 {#if $search.open}
   <div
     role="search"
-    class="absolute right-4 top-3 z-30 flex items-center gap-1 rounded-xl border border-neutral-200 bg-white/95 p-1
+    class="absolute right-4 top-3 z-30 max-sm:left-2 max-sm:right-2 flex items-center gap-1 rounded-xl border border-neutral-200 bg-white/95 p-1
       pl-2.5 shadow-lg backdrop-blur dark:border-neutral-800 dark:bg-neutral-900/95"
   >
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4 shrink-0 text-neutral-400">
@@ -168,13 +168,13 @@
       type="search"
       aria-label="Find in document"
       placeholder="Find in document"
-      class="w-48 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-neutral-400 dark:text-neutral-100"
+      class="w-48 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-neutral-400 dark:text-neutral-100"
       value={$search.query}
       oninput={(e) => search.update((s) => ({ ...s, query: e.currentTarget.value }))}
       onkeydown={onKeydown}
     />
     <span
-      class="min-w-[4.5rem] text-right text-xs tabular-nums text-neutral-500 dark:text-neutral-400"
+      class="min-w-[4.5rem] max-sm:min-w-0 shrink-0 text-right text-xs tabular-nums text-neutral-500 dark:text-neutral-400"
       aria-live="polite"
     >
       {status}

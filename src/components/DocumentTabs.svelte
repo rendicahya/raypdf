@@ -93,6 +93,8 @@
   }
 
   function onTabPointerDown(e: PointerEvent, id: string) {
+    // A finger scrolls the strip instead; Move left / right in the menu still reorder.
+    if (e.pointerType === 'touch') return;
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || (e.target as Element).closest('button')) return;
     pressedId = id;
     dragStartX = e.clientX;
@@ -314,7 +316,7 @@
   bind:this={tablistEl}
   role="tablist"
   aria-label="Open documents"
-  class="relative flex min-w-0 items-end gap-0.5 self-stretch"
+  class="relative flex shrink-0 items-end gap-0.5 self-stretch"
   class:cursor-grabbing={draggingId !== null}
 >
   {#each $editorStore.documents as doc (doc.id)}
@@ -330,7 +332,7 @@
       title={$editorStore.documents.length > 1
         ? `${doc.file.name} (drag to reorder, Ctrl+click or Shift+click to select several)`
         : doc.file.name}
-      class="group flex min-w-0 max-w-[10rem] shrink-0 cursor-pointer touch-none select-none items-center gap-1.5
+      class="group flex min-w-0 max-w-[10rem] shrink-0 cursor-pointer touch-pan-x select-none items-center gap-1.5
         rounded-t-lg border border-b-0 px-3 py-1.5 text-xs transition-colors
         {isActive ? ACTIVE_TAB_CLASS : isPicked ? PICKED_TAB_CLASS : INACTIVE_TAB_CLASS}
         {isPicked ? 'shadow-[inset_0_2px_0_0_rgb(59_130_246)]' : ''}
@@ -360,7 +362,7 @@
         type="button"
         aria-label="Close {doc.file.name}"
         class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-sm leading-none
-          text-neutral-400 opacity-0 transition-opacity hover:bg-red-100 hover:text-red-600
+          text-neutral-400 opacity-0 touch:opacity-100 transition-opacity hover:bg-red-100 hover:text-red-600
           group-hover:opacity-100 dark:hover:bg-red-950/50"
         onclick={(e) => closeDocument(e, doc.id)}
       >

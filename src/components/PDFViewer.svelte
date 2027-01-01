@@ -111,6 +111,7 @@
   import { commentToolMode } from '../stores/commentTool';
   import { clickToPlaceMode } from '../stores/clickToPlace';
   import { visibleCenter } from '../lib/utils/visibleCenter';
+  import { phoneScreen } from '../stores/layout';
   import { textSelectMode } from '../stores/textSelect';
   import {
     textToolMode,
@@ -135,6 +136,7 @@
   import { SIGNATURE_DRAG_TYPE, SIGNATURE_GRAB_TYPE, parseGrabFraction } from '../lib/signature/layout';
   import { currentWatermarkOptions } from '../stores/watermark';
   import { fitWithinBox } from '../lib/signature/layout';
+  import { signatureSize, textUnit } from '../stores/editorGeometry';
 
   // One page of the document. PDFPages stacks one of these per page (only
   // for pages near the viewport) and owns loading the file.
@@ -223,7 +225,8 @@
   let pageRotation = $state(0);
   const pageVertical = $derived(pageRotation % 180 !== 0);
   // About half the toolbar's width with a long font label.
-  const MARKUP_POPUP_HALF_WIDTH = 252;
+  // On a phone it goes without the label.
+  const MARKUP_POPUP_HALF_WIDTH = $derived($phoneScreen ? 150 : 252);
 
   function updatePendingHighlight() {
     const sel = window.getSelection();
@@ -400,22 +403,25 @@
   // long, so stepping through zoom levels doesn't start a render for each.
   const ZOOM_SETTLE_MS = 150;
   let zoomTimer: ReturnType<typeof setTimeout> | undefined;
-  // The scale the canvas's current drawing was made at.
+  // The scale the canvas's current drawing was made at, and its size on the page then.
   let bitmapScale = 0;
+  let bitmapSize = { width: 0, height: 0 };
 
-  /** Sizes the canvas on screen for the current zoom: its own size when its drawing matches, else stretched. */
+  /** Sizes the canvas on screen for the current zoom, stretching its drawing if that was made at another. */
   function fitCanvas(scale: number) {
-    const stretch = bitmapScale > 0 && bitmapScale !== scale ? scale / bitmapScale : 1;
-    canvasEl.style.width = stretch === 1 ? '' : `${canvasEl.width * stretch}px`;
-    canvasEl.style.height = stretch === 1 ? '' : `${canvasEl.height * stretch}px`;
+    if (bitmapScale === 0) return; // being drawn: renderPageToCanvas sizes it
+    const stretch = scale / bitmapScale;
+    canvasEl.style.width = `${bitmapSize.width * stretch}px`;
+    canvasEl.style.height = `${bitmapSize.height * stretch}px`;
   }
 
   function drawCanvas(scale: number, rotation: number, buffered: boolean) {
     const canvas = canvasEl;
-    renderPageToCanvas(pdfDoc, pageNumber, canvas, scale, rotation, { buffered })
+    renderPageToCanvas(pdfDoc, pageNumber, canvas, scale, rotation, { buffered, sharp: true })
       .then((drawn) => {
         if (!drawn || canvas !== canvasEl) return;
         bitmapScale = scale;
+        bitmapSize = drawn;
         fitCanvas(renderScale);
       })
       .catch((e) => {
@@ -441,7 +447,6 @@
     } else {
       // Something else to show: drawn straight onto the canvas at its own size.
       bitmapScale = 0;
-      fitCanvas(scale);
       drawCanvas(scale, rotation, false);
     }
   });
@@ -665,6 +670,7 @@
   }
 
   function updateHoverTextSelect(e: PointerEvent) {
+    if (e.pointerType === 'touch') return; // a finger scrolls; it never rests over text
     const explicitToolActive =
       $redactMode ||
       $textToolMode ||
@@ -1126,10 +1132,32 @@
     pointerInside = true;
   }
 
+  // A finger coming down may be starting to scroll, so on a touch screen the
+  // tools wait for the tap to finish (the click). Whether it only deselects is
+  // settled at the start: by the end, the box it deselects has let go already.
+  let tap: 'use' | 'deselect' | null = null;
+
   function onCanvasClick(e: PointerEvent) {
     // Right-click opens the context menu rather than using the tool.
     if ($redactMode || e.button !== 0) return;
+    if (e.pointerType === 'touch') {
+      tap = $textToolMode && ($selectedTextId || sel.editingTextId) ? 'deselect' : 'use';
+      return;
+    }
+    useToolAt(e);
+  }
 
+  function onCanvasTap(e: MouseEvent) {
+    const tapped = tap;
+    tap = null;
+    if (tapped === 'use') useToolAt(e);
+    else if (tapped === 'deselect') {
+      if (sel.editingTextId) textEditing.commit();
+      $selectedTextId = null;
+    }
+  }
+
+  function useToolAt(e: MouseEvent) {
     if ($textToolMode) {
       // While a text box is selected (just added, or being typed in), a
       // click elsewhere only deselects it; the next click adds a box. The
@@ -1185,7 +1213,7 @@
     const sig = resolveSignature($signatureStore, signatureId);
     if (!sig) return;
 
-    const { width, height } = fitWithinBox(sig.naturalWidth, sig.naturalHeight);
+    const { width, height } = fitWithinBox(sig.naturalWidth, sig.naturalHeight, signatureSize(renderScale));
     const rect = canvasEl.getBoundingClientRect();
     const x = clamp(e.clientX - rect.left - width * grab.fx, 0, rect.width - width);
     const y = clamp(e.clientY - rect.top - height * grab.fy, 0, rect.height - height);
@@ -1226,6 +1254,7 @@
 
   function canPanFrom(e: PointerEvent): boolean {
     return (
+      e.pointerType !== 'touch' && // scrolls by itself
       !$redactMode &&
       !$textToolMode &&
       !$commentToolMode &&
@@ -1326,6 +1355,14 @@
       panScrollContainer = null;
       (e.target as HTMLElement).releasePointerCapture(e.pointerId);
     }
+  }
+
+  // The browser took the gesture over (a second finger, a system swipe).
+  function onWrapperPointerCancel() {
+    drawingBox = null;
+    drawingShape = null;
+    isPanning = false;
+    panScrollContainer = null;
   }
 
   // Screenshot tool: a click (or a drag too small to be deliberate) captures
@@ -1448,8 +1485,10 @@
     if (!doc) return;
 
     const rect = canvasEl.getBoundingClientRect();
-    const width = Math.min(TEXT_DEFAULT_WIDTH, rect.width);
-    const height = $defaultTextFontSize * Math.max(1.6, $defaultTextLineHeight + 0.4);
+    // The tool's sizes are for 100%, so a new box matches the page at any zoom.
+    const unit = textUnit(renderScale);
+    const width = Math.min(TEXT_DEFAULT_WIDTH * Math.max(unit, 0.6), rect.width);
+    const height = Math.max(18, $defaultTextFontSize * unit * Math.max(1.6, $defaultTextLineHeight + 0.4));
     // The click point becomes the box's left-center, not its center — text
     // starts growing to the right from where the user clicked, matching how
     // a cursor placement works in most text editors.
@@ -1464,17 +1503,17 @@
       page: pageNumber,
       text: '',
       fontFamily: $defaultTextFontFamily,
-      fontSize: $defaultTextFontSize,
+      fontSize: $defaultTextFontSize * unit,
       bold: $defaultTextBold,
       italic: $defaultTextItalic,
       underline: $defaultTextUnderline,
       color: $defaultTextColor,
-      letterSpacing: $defaultTextLetterSpacing,
+      letterSpacing: $defaultTextLetterSpacing * unit,
       align: $defaultTextAlign,
       strikethrough: $defaultTextStrikethrough,
       background: $defaultTextBackground,
       opacity: $defaultTextOpacity,
-      wordSpacing: $defaultTextWordSpacing,
+      wordSpacing: $defaultTextWordSpacing * unit,
       lineHeight: $defaultTextLineHeight,
       script: $defaultTextScript,
     });
@@ -1963,6 +2002,7 @@
   role="region"
   aria-label="Page {pageNumber}. Drop the signature here."
   class="relative mx-auto w-fit"
+  class:touch-none={$redactMode || $shapeToolMode || $objectSelectMode}
   class:alt-marquee={$altHeld}
   class:ring-2={isDragOver}
   class:ring-blue-400={isDragOver}
@@ -1972,6 +2012,7 @@
   onpointerdown={onWrapperPointerDown}
   onpointermove={onWrapperPointerMove}
   onpointerup={onWrapperPointerUp}
+  onpointercancel={onWrapperPointerCancel}
   onpointerleave={onWrapperPointerLeave}
   oncontextmenu={onDocumentContextMenu}
 >
@@ -1988,6 +2029,7 @@
       !$objectSelectMode &&
       !textSelectActive}
     onpointerdown={onCanvasClick}
+    onclick={onCanvasTap}
     onpointermove={onCanvasMouseMove}
   ></canvas>
 
@@ -2103,7 +2145,7 @@
 
   {#if $clickToPlaceMode && pointerInside && !$redactMode && $signatureStore.previewUrl}
     {@const sig = $signatureStore}
-    {@const { width, height } = fitWithinBox(sig.naturalWidth, sig.naturalHeight)}
+    {@const { width, height } = fitWithinBox(sig.naturalWidth, sig.naturalHeight, signatureSize(renderScale))}
     <div
       class="pointer-events-none absolute rounded-lg opacity-60"
       style:left="{cursorPos.x - width / 2}px"

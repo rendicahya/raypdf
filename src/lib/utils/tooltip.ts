@@ -11,7 +11,8 @@ export function tooltip(node: HTMLElement, text: string) {
   let tip: HTMLDivElement | null = null;
 
   function show() {
-    if (!current || tip) return;
+    // A tap also counts as hovering, and the tooltip would stay until the next one.
+    if (!current || tip || window.matchMedia('(hover: none)').matches) return;
     tip = document.createElement('div');
     tip.setAttribute('role', 'tooltip');
     tip.textContent = current;

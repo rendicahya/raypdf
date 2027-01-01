@@ -14,7 +14,7 @@
   import { markdownExport } from '../stores/markdownExport';
   import { search, openSearch, closeSearch } from '../stores/search';
   import { editorStore, activeDocument, DEFAULT_RENDER_SCALE } from '../stores/editor';
-  import { pageSidebarOpen, pageSidebarWidth, togglePageSidebar, pageGridOpen, pageGridSize, PAGE_GRID_DEFAULT_SIZE, stepPageGridSize } from '../stores/layout';
+  import { pageSidebarOpen, pageSidebarWidth, togglePageSidebar, pageGridOpen, pageGridSize, PAGE_GRID_DEFAULT_SIZE, stepPageGridSize, narrowScreen, phoneScreen, sheetPanel, shortScreen } from '../stores/layout';
   import { activeTool, turnOffTools } from '../stores/tools';
   import { ocrAreaMode, stopAreaSelection } from '../stores/ocr';
   import { activePanelTool, imagePropertiesId, shownPanelTool, toolPanelOpen, TOOL_PANEL_WIDTH } from '../stores/toolPanel';
@@ -58,13 +58,19 @@
   // sidebar, tool panel included, so opening or closing the panel doesn't
   // move it. Only when the panel is open and the toolbar is too wide to stay
   // centred without running into it does it slide left, just enough.
-  const TOOLBAR_GUTTER = 16;
+  // On a phone or an upright tablet neither takes width from it: the sidebar
+  // lies over the pages, and the panel is a sheet that the toolbar sits above
+  // (on a phone it makes room for the panel, back once that's closed).
+  const TOOLBAR_GUTTER = $derived($phoneScreen ? 8 : 16);
+  let sheetHeight = $state(0);
+  const sheetShown = $derived($sheetPanel && $shownPanelTool !== null);
+  const toolbarHidden = $derived($shownPanelTool !== null && ($phoneScreen || $shortScreen));
   let editorAreaWidth = $state(0);
   let toolbarWidth = $state(0);
   // How many rows the toolbar takes (it stacks when it doesn't fit in one).
   let toolbarRows = $state(1);
-  const toolbarAreaLeft = $derived($pageSidebarOpen ? $pageSidebarWidth : 0);
-  const toolbarAreaRight = $derived(editorAreaWidth - ($shownPanelTool ? TOOL_PANEL_WIDTH : 0));
+  const toolbarAreaLeft = $derived($pageSidebarOpen && !$narrowScreen ? $pageSidebarWidth : 0);
+  const toolbarAreaRight = $derived(editorAreaWidth - ($shownPanelTool && !$sheetPanel ? TOOL_PANEL_WIDTH : 0));
   const toolbarMaxWidth = $derived(Math.max(0, toolbarAreaRight - toolbarAreaLeft - 2 * TOOLBAR_GUTTER));
   const toolbarLeft = $derived(
     Math.max(
@@ -190,17 +196,34 @@
       <PageEditStatus />
     </div>
   {:else}
-  <div class="relative flex flex-1 overflow-hidden" class:cursor-progress={$pageEditPending} bind:clientWidth={editorAreaWidth}>
+  <div
+    class="relative flex flex-1 overflow-hidden {$sheetPanel ? 'flex-col' : ''}"
+    class:cursor-progress={$pageEditPending}
+    bind:clientWidth={editorAreaWidth}
+  >
+    {#if $narrowScreen && $pageSidebarOpen}
+      <button
+        type="button"
+        tabindex="-1"
+        aria-label="Close page panel"
+        class="absolute inset-0 z-[67] bg-black/30"
+        onclick={togglePageSidebar}
+      ></button>
+    {/if}
     <PageSidebar />
     <button
       type="button"
       aria-label={$pageSidebarOpen ? 'Hide page panel' : 'Show page panel'}
       title={`${$pageSidebarOpen ? 'Hide page panel' : 'Show page panel'} (${sidebarShortcutLabel})`}
-      class="absolute top-1/2 z-20 flex h-10 w-4 -translate-y-1/2 items-center justify-center rounded-r-md
-        border border-l-0 border-neutral-200 bg-white text-neutral-400 shadow-sm transition-[left]
+      class="absolute top-1/2 flex -translate-y-1/2 items-center justify-center rounded-r-md
+        {$narrowScreen ? 'z-[68] h-14 w-6' : 'z-20 h-10 w-4'} border border-l-0 border-neutral-200 bg-white text-neutral-400 shadow-sm transition-[left]
         hover:bg-neutral-100 hover:text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900
         dark:text-neutral-500 dark:hover:bg-neutral-800"
-      style:left={$pageSidebarOpen ? `${$pageSidebarWidth}px` : '0'}
+      style:left={$pageSidebarOpen
+        ? $narrowScreen
+          ? `min(${$pageSidebarWidth}px, 80vw)`
+          : `${$pageSidebarWidth}px`
+        : '0'}
       onclick={togglePageSidebar}
     >
       <svg
@@ -214,14 +237,14 @@
         <path stroke-linecap="round" stroke-linejoin="round" d="M15 6l-6 6 6 6" />
       </svg>
     </button>
-    <div class="relative flex flex-1 flex-col overflow-hidden">
+    <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <SearchBar />
       <OcrStatus />
       <PageEditStatus />
       <!-- A stacked toolbar covers more, so there's room to scroll the last page clear of its extra rows. -->
       <div
-        class="flex-1 overflow-auto px-6 py-8"
-        style:padding-bottom={toolbarRows > 1 ? `${32 + (toolbarRows - 1) * 40}px` : null}
+        class="flex-1 overflow-auto px-6 py-8 max-sm:px-2 max-sm:pt-3"
+        style:padding-bottom={toolbarRows > 1 && !toolbarHidden ? `${32 + (toolbarRows - 1) * 40}px` : null}
         data-pdf-scroll-container
       >
         {#key active.id}
@@ -231,14 +254,21 @@
     </div>
     <!-- The active tool's options (stores/toolPanel.ts). -->
     {#if $shownPanelTool}
-      <aside data-tool-panel class="flex shrink-0 flex-col border-l border-neutral-200 bg-white
-        dark:border-neutral-800 dark:bg-neutral-950" style:width="{TOOL_PANEL_WIDTH}px">
+      <aside
+        data-tool-panel
+        class="flex shrink-0 flex-col border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950
+          {$sheetPanel
+          ? 'z-[66] max-h-[45%] rounded-t-2xl border-t shadow-[0_-4px_16px_rgb(0_0_0/0.08)]'
+          : 'border-l'}"
+        style:width={$sheetPanel ? null : `${TOOL_PANEL_WIDTH}px`}
+        bind:offsetHeight={sheetHeight}
+      >
         <div class="flex-1 overflow-y-auto p-4">
           <ToolPanel tool={$shownPanelTool} />
         </div>
       </aside>
     {/if}
-    {#if $activePanelTool && $activePanelTool !== 'signature' && $activePanelTool !== 'pageNumbers' && $activePanelTool !== 'watermark' && $activePanelTool !== 'image'}
+    {#if !$sheetPanel && $activePanelTool && $activePanelTool !== 'signature' && $activePanelTool !== 'pageNumbers' && $activePanelTool !== 'watermark' && $activePanelTool !== 'image'}
       <button
         type="button"
         aria-label={$toolPanelOpen ? 'Hide tool options' : 'Show tool options'}
@@ -266,12 +296,27 @@
          z-[65]: above the page overlays of Screenshot, Crop, and Recognize text in an area
          (z-[60]), so the other tools stay clickable while one of them is on. -->
     <div
-      class="pointer-events-none absolute bottom-4 z-[65] w-max"
+      class="pointer-events-none absolute z-[65] flex w-max flex-col items-center gap-2"
+      style:bottom="{(sheetShown ? sheetHeight : 0) + ($phoneScreen ? 8 : 16)}px"
       style:left="{toolbarLeft}px"
       style:max-width="{toolbarMaxWidth}px"
       bind:offsetWidth={toolbarWidth}
     >
-      <FloatingControls maxWidth={toolbarMaxWidth} bind:rows={toolbarRows} />
+      {#if $sheetPanel && $activePanelTool && !sheetShown}
+        <button
+          type="button"
+          class="pointer-events-auto rounded-full border border-neutral-200 bg-white px-4 py-1.5 text-xs font-medium
+            text-neutral-700 shadow-lg dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+          onclick={() => toolPanelOpen.set(true)}
+        >
+          Show tool options
+        </button>
+      {/if}
+      <FloatingControls
+        maxWidth={toolbarMaxWidth}
+        bind:rows={toolbarRows}
+        barHidden={toolbarHidden}
+      />
     </div>
   </div>
   {/if}
