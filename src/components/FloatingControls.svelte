@@ -5,6 +5,7 @@
   import { getCachedPdf } from '../lib/pdf/docCache';
   import { getTotalRotation } from '../lib/pdf/loader';
   import { tooltip } from '../lib/utils/tooltip';
+  import { shortScreen, touchScreen } from '../stores/layout';
   import { screenshotResult } from '../stores/screenshotTool';
   import ToolButton from './ToolButton.svelte';
   import {
@@ -25,13 +26,13 @@
   interface Props {
     /** The room there is for the toolbar, in pixels. */
     maxWidth: number;
-    /** How many rows it takes (bound by EditorView). */
-    rows?: number;
+    /** How tall it is, in pixels; 0 while it's hidden (bound by EditorView). */
+    height?: number;
     /** Leaves only the messages above the toolbar (on a phone, while a tool's options are open). */
     barHidden?: boolean;
   }
 
-  let { maxWidth, rows = $bindable(1), barHidden = false }: Props = $props();
+  let { maxWidth, height = $bindable(0), barHidden = false }: Props = $props();
 
   // Every tool stays in sight: when one row doesn't fit (a small window, or
   // the tool panel open), the tools go on a row of their own under the page
@@ -40,11 +41,14 @@
   // page list, and the zoom menu do the same. Anything narrower still is one
   // row that scrolls sideways.
   const TOOL_SIZE = 36;
+  const SIGN_EXTRA = 40; // how much wider Signature is, with its name beside the icon
   const EDGES = 18; // the bar's own padding and border
   const ROW_GAP = 4; // gap-1
   const STACKED_GAP = 2; // gap-0.5
   const GROUP_GAP = 6; // gap-1.5
-  const TOUCH_GAP = 8; // gap-2, on a phone
+  // On a touch screen each tool has its name under it, in a cell as wide as there's room for.
+  const CELL = 54;
+  const MIN_CELL = 46;
   let navWidth = $state(0);
   // How wide the page controls are with every button, kept from before any were left out.
   let fullNavWidth = $state(0);
@@ -54,28 +58,31 @@
   });
   let toolsEl: HTMLDivElement | undefined = $state();
   const toolCount = $derived(toolsEl?.childElementCount ?? 0);
-  const rowOf = (count: number, gap: number) => count * TOOL_SIZE + (count - 1) * gap;
+  const halfCount = $derived(Math.ceil(toolCount / 2));
+  const room = $derived(maxWidth - EDGES);
+  const rowOf = (count: number, gap: number) =>
+    $touchScreen ? count * MIN_CELL : count * TOOL_SIZE + (count - 1) * gap + SIGN_EXTRA;
 
-  const layout: 'row' | 'two' | 'three' | 'scroll' = $derived.by(() => {
-    const room = maxWidth - EDGES;
+  const layout: 'row' | 'tightRow' | 'two' | 'three' | 'scroll' = $derived.by(() => {
     if (navWidth > room) return 'scroll';
-    if (navWidth + GROUP_GAP + rowOf(toolCount, ROW_GAP) <= room) return 'row';
+    const beside = room - navWidth - GROUP_GAP;
+    if (($touchScreen ? toolCount * CELL : rowOf(toolCount, ROW_GAP)) <= beside) return 'row';
+    if (!$touchScreen && rowOf(toolCount, STACKED_GAP) <= beside) return 'tightRow';
     return rowOf(toolCount, STACKED_GAP) <= room ? 'two' : 'three';
   });
   const stacked = $derived(layout === 'two' || layout === 'three');
-
-  $effect(() => {
-    rows = layout === 'two' ? 2 : layout === 'three' ? 3 : 1;
-  });
+  const cell = $derived(
+    stacked ? Math.min(CELL, Math.floor(room / Math.max(1, layout === 'two' ? toolCount : halfCount))) : CELL,
+  );
+  const toolsWidth = $derived(
+    layout !== 'three' ? null : $touchScreen ? halfCount * cell : rowOf(halfCount, STACKED_GAP),
+  );
+  const toolsGap = $derived($touchScreen ? 'gap-x-0' : layout === 'row' || layout === 'scroll' ? 'gap-x-1' : 'gap-x-0.5');
 
   const groupClass = 'flex items-center gap-0.5 rounded-full border border-neutral-200 p-0.5 dark:border-neutral-800';
   const iconButtonClass =
     'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100 ' +
     'disabled:cursor-not-allowed disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800';
-  // Add image is a file picker, not a tool, but looks like the ToolButtons beside it.
-  const toolButtonClass =
-    'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-neutral-200 text-neutral-600 ' +
-    'transition-colors hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800';
 
   const zoomPercent = $derived(Math.round(($editorStore.renderScale / DEFAULT_RENDER_SCALE) * 100));
   // Its own $derived, so an edit doesn't go through the page list again.
@@ -267,14 +274,16 @@
   // A few seconds after the pointer leaves, the toolbar fades so it hides
   // less of the page; hovering it or tabbing into it brings it back (a
   // button keeps focus after a click, so only keyboard focus counts). It
-  // stays solid while one of its menus is open.
+  // stays solid while one of its menus is open, and on a touch screen, whose
+  // tools' names must stay readable (not on a phone on its side, where it
+  // would cover too much of the page).
   const FADE_DELAY = 3000;
   let hovered = $state(false);
   let focused = $state(false);
   let faded = $state(false);
 
   $effect(() => {
-    if (hovered || focused || zoomMenu || ocrMenu) {
+    if (($touchScreen && !$shortScreen) || hovered || focused || zoomMenu || ocrMenu) {
       faded = false;
       return;
     }
@@ -332,6 +341,7 @@
   {/if}
 
   <div
+    bind:offsetHeight={height}
     role="group"
     aria-label="Editing tools"
     class="pointer-events-auto flex max-w-full items-center overflow-x-auto border border-neutral-200
@@ -497,11 +507,14 @@
     <!-- The tools, without dividers: the everyday ones first. -->
     <div
       bind:this={toolsEl}
-      class="flex shrink-0 items-center {stacked ? `flex-wrap justify-center gap-y-1 ${compact ? 'gap-x-2' : 'gap-x-0.5'}` : 'gap-1'}"
-      style:max-width={layout === 'three' ? `${rowOf(Math.ceil(toolCount / 2), compact ? TOUCH_GAP : STACKED_GAP)}px` : null}
+      class="flex shrink-0 items-center {toolsGap} {stacked ? 'flex-wrap justify-center gap-y-1' : ''}"
+      style:max-width={toolsWidth === null ? null : `${toolsWidth}px`}
+      style:--tool-cell={`${cell}px`}
+      style:--tool-name={cell < 50 ? '9.5px' : '10px'}
     >
       <ToolButton
         label="Move"
+        name="Move"
         tip={'Move: drag existing signatures, text, or redactions around (default)'}
         active={moveModeActive}
         activeClass="border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
@@ -516,6 +529,7 @@
 
       <ToolButton
         label="Select"
+        name="Select"
         tip={'Select: drag over the document to select and copy its real text'}
         active={$activeTool === 'select'}
         activeClass="border-emerald-600 bg-emerald-600 text-white"
@@ -526,6 +540,7 @@
 
       <ToolButton
         label="Select objects"
+        name="Objects"
         tip={'Select objects: drag a box around signatures, text, shapes, and images to select them together (or hold Alt and drag)'}
         active={$activeTool === 'objects'}
         activeClass="border-blue-600 bg-blue-600 text-white"
@@ -537,6 +552,7 @@
 
       <ToolButton
         label="Recognize text"
+        name="Recognize"
         tip={'Recognize text (OCR): make scanned text searchable and copyable, on this page, every page, or an area'}
         active={$ocrAreaMode}
         activeClass="border-cyan-600 bg-cyan-600 text-white"
@@ -548,6 +564,7 @@
       </ToolButton>
       <ToolButton
         label="Add Text"
+        name="Text"
         tip={'Add Text: click on the document to place a text box'}
         active={$activeTool === 'text'}
         activeClass="border-blue-600 bg-blue-600 text-white"
@@ -558,6 +575,7 @@
 
       <ToolButton
         label="Comment"
+        name="Comment"
         tip={'Comment: click on the document to leave a sticky note'}
         active={$activeTool === 'comment'}
         activeClass="border-amber-500 bg-amber-500 text-white"
@@ -568,6 +586,7 @@
 
       <ToolButton
         label="Watermark"
+        name="Watermark"
         tip={'Watermark: stamp a word or a picture across every page'}
         active={$activeTool === 'watermark'}
         activeClass="border-amber-600 bg-amber-600 text-white"
@@ -579,6 +598,8 @@
 
       <ToolButton
         label="Signature"
+        name="Sign"
+        primary
         tip={'Signature: open the signature panel to place, manage, and watermark signatures'}
         active={$activeTool === 'signature'}
         activeClass="border-indigo-600 bg-indigo-600 text-white"
@@ -590,6 +611,7 @@
 
       <ToolButton
         label="Shapes"
+        name="Shapes"
         tip={'Shapes: drag on the page to draw a shape, line, or arrow'}
         active={$activeTool === 'shapes'}
         activeClass="border-fuchsia-600 bg-fuchsia-600 text-white"
@@ -599,22 +621,21 @@
         <circle cx="16" cy="8" r="5" />
       </ToolButton>
 
-      <button
-        type="button"
-        aria-label="Add image"
-        use:tooltip={'Add image: place a picture or logo on the page (or drop an image file onto a page)'}
-        class={toolButtonClass}
+      <!-- A file picker, not a tool. -->
+      <ToolButton
+        label="Add image"
+        name="Image"
+        tip={'Add image: place a picture or logo on the page (or drop an image file onto a page)'}
         onclick={() => imageInput?.click()}
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5">
-          <rect x="3" y="4" width="18" height="16" rx="2" />
-          <circle cx="9" cy="10" r="2" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M21 16l-5-5-9 9" />
-        </svg>
-      </button>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <circle cx="9" cy="10" r="2" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 16l-5-5-9 9" />
+      </ToolButton>
 
       <ToolButton
         label="Redact"
+        name="Redact"
         tip={'Redact: draw a box to permanently remove content from the exported PDF'}
         active={$activeTool === 'redact'}
         activeClass="border-red-600 bg-red-600 text-white"
@@ -626,6 +647,7 @@
 
       <ToolButton
         label="Page numbers, header & footer"
+        name="Numbers"
         tip={'Page numbers, header & footer: number the pages, or add text along their top and bottom'}
         active={$activeTool === 'pageNumbers'}
         activeClass="border-teal-600 bg-teal-600 text-white"
@@ -637,6 +659,7 @@
 
       <ToolButton
         label="Crop"
+        name="Crop"
         tip={'Crop: drag on a page to frame the part to keep'}
         active={$activeTool === 'crop'}
         activeClass="border-orange-600 bg-orange-600 text-white"
@@ -647,6 +670,7 @@
 
       <ToolButton
         label="Screenshot"
+        name="Screenshot"
         tip={'Screenshot: click a page to capture all of it, or drag to capture an area'}
         active={$activeTool === 'screenshot'}
         activeClass="border-sky-600 bg-sky-600 text-white"

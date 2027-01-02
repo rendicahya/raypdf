@@ -67,8 +67,9 @@
   const toolbarHidden = $derived($shownPanelTool !== null && ($phoneScreen || $shortScreen));
   let editorAreaWidth = $state(0);
   let toolbarWidth = $state(0);
-  // How many rows the toolbar takes (it stacks when it doesn't fit in one).
-  let toolbarRows = $state(1);
+  // Grows when the toolbar stacks, since it doesn't fit in one row, or shows the tools' names.
+  let toolbarHeight = $state(0);
+  const ONE_ROW_HEIGHT = 56;
   const toolbarAreaLeft = $derived($pageSidebarOpen && !$narrowScreen ? $pageSidebarWidth : 0);
   const toolbarAreaRight = $derived(editorAreaWidth - ($shownPanelTool && !$sheetPanel ? TOOL_PANEL_WIDTH : 0));
   const toolbarMaxWidth = $derived(Math.max(0, toolbarAreaRight - toolbarAreaLeft - 2 * TOOLBAR_GUTTER));
@@ -241,10 +242,10 @@
       <SearchBar />
       <OcrStatus />
       <PageEditStatus />
-      <!-- A stacked toolbar covers more, so there's room to scroll the last page clear of its extra rows. -->
+      <!-- A taller toolbar covers more, so there's room to scroll the last page clear of it. -->
       <div
         class="flex-1 overflow-auto px-6 py-8 max-sm:px-2 max-sm:pt-3"
-        style:padding-bottom={toolbarRows > 1 && !toolbarHidden ? `${32 + (toolbarRows - 1) * 40}px` : null}
+        style:padding-bottom={toolbarHeight > ONE_ROW_HEIGHT ? `${32 + toolbarHeight - ONE_ROW_HEIGHT}px` : null}
         data-pdf-scroll-container
       >
         {#key active.id}
@@ -314,7 +315,7 @@
       {/if}
       <FloatingControls
         maxWidth={toolbarMaxWidth}
-        bind:rows={toolbarRows}
+        bind:height={toolbarHeight}
         barHidden={toolbarHidden}
       />
     </div>

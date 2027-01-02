@@ -23,7 +23,8 @@ export const phoneScreen = mediaQuery('(max-width: 639px)');
 export const shortScreen = mediaQuery('(max-height: 480px)');
 
 /** Whether there's no pointer that can hover, as on a touch screen (Tailwind's `touch` variant). */
-export const isTouch = () => window.matchMedia('(hover: none)').matches;
+export const touchScreen = mediaQuery('(hover: none)');
+export const isTouch = () => get(touchScreen);
 
 /** Whether the left page-thumbnail sidebar is visible in the editor. */
 export const pageSidebarOpen = writable(true);
