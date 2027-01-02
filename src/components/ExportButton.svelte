@@ -1,14 +1,6 @@
 <script lang="ts">
   import { editorStore, activeDocument } from '../stores/editor';
-  import {
-    stripEmbeddedScripts,
-    keepItemsEditable,
-    securePdf,
-    passwordProtect,
-    savePassword,
-    currentSaveProtection,
-    compressionLevel,
-  } from '../stores/exportOptions';
+  import { securePdf, passwordProtect, currentSaveProtection, compressionLevel } from '../stores/exportOptions';
   import { assertSomethingToExport, currentExportSettings, exportDocument } from '../stores/exportDocument';
   import {
     downloadExportedPdf,
@@ -30,6 +22,7 @@
   import { applyProtection, hasProtection } from '../lib/pdf/password';
   import { formatFileSize } from '../lib/utils/fileValidation';
   import MergeOrderDialog from './MergeOrderDialog.svelte';
+  import SaveOptions from './SaveOptions.svelte';
   import { openMarkdownExport } from '../stores/markdownExport';
   import { tooltip } from '../lib/utils/tooltip';
 
@@ -43,7 +36,6 @@
   let showSaveMenu = $state(false);
   let saveMenuEl: HTMLElement | undefined = $state();
   let saveMenuToggleEl: HTMLElement | undefined = $state();
-  let showPassword = $state(false);
   let error: string | null = $state(null);
 
   /** What a long save is doing now, shown under the Save button; `fraction` fills its bar. */
@@ -368,7 +360,7 @@
       {@render heading('PDF', false)}
       <div class="px-3 py-2 text-sm text-neutral-700 dark:text-neutral-200">
         <span class="block">{busy.compress ? 'Compressing…' : 'Save compressed'}</span>
-        <span class="block text-xs text-neutral-500 dark:text-neutral-400">Smaller file: images are scaled down and re-encoded</span>
+        <span class="block text-xs text-neutral-500 dark:text-neutral-400">Smaller file, with images scaled down</span>
         <div class="mt-1.5 flex gap-1.5">
           {#each Object.entries(COMPRESSION_LEVELS) as [level, settings] (level)}
             <button
@@ -452,7 +444,7 @@
         >
           <span class="block">{busy.merge ? 'Merging…' : 'Merge all into one PDF'}</span>
           <span class="block text-xs text-neutral-500 dark:text-neutral-400">
-            Every open document ({$editorStore.documents.length}) in one file; pick the order first
+            All {$editorStore.documents.length} open documents; pick the order first
           </span>
         </button>
       {/if}
@@ -514,7 +506,7 @@
         }}
       >
         <span class="block">{busy.docx ? 'Converting…' : 'Save as Word (.docx)'}</span>
-        <span class="block text-xs text-neutral-500 dark:text-neutral-400">Editable text and pictures; tables and columns may shift</span>
+        <span class="block text-xs text-neutral-500 dark:text-neutral-400">Editable text; tables and columns may shift</span>
       </button>
 
       {@render heading('Text', true)}
@@ -532,83 +524,7 @@
         <span class="block text-xs text-neutral-500 dark:text-neutral-400">Preview first, then save or copy</span>
       </button>
 
-      <div class="mt-1 flex flex-col gap-2 border-t border-neutral-200 px-3 py-2 pt-3 dark:border-neutral-700">
-        <label class="flex items-start gap-2 text-xs text-neutral-600 dark:text-neutral-400">
-          <input
-            type="checkbox"
-            class="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-neutral-300 text-blue-600
-              focus:ring-blue-500 dark:border-neutral-600"
-            bind:checked={$keepItemsEditable}
-          />
-          <span>Keep text, shapes, and images editable when reopened in RayPDF (signatures are always flattened)</span>
-        </label>
-
-        <label class="flex items-start gap-2 text-xs text-neutral-600 dark:text-neutral-400">
-          <input
-            type="checkbox"
-            class="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-neutral-300 text-blue-600
-              focus:ring-blue-500 dark:border-neutral-600"
-            bind:checked={$stripEmbeddedScripts}
-          />
-          <span>Strip embedded JavaScript from the PDF</span>
-        </label>
-
-        <label class="flex items-start gap-2 text-xs text-neutral-600 dark:text-neutral-400">
-          <input
-            type="checkbox"
-            class="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-neutral-300 text-blue-600
-              focus:ring-blue-500 dark:border-neutral-600"
-            bind:checked={$securePdf}
-          />
-          <span>Secure PDF (disable text/content copying)</span>
-        </label>
-
-        <label class="flex items-start gap-2 text-xs text-neutral-600 dark:text-neutral-400">
-          <input
-            type="checkbox"
-            class="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-neutral-300 text-blue-600
-              focus:ring-blue-500 dark:border-neutral-600"
-            bind:checked={$passwordProtect}
-          />
-          <span>Require a password to open</span>
-        </label>
-        {#if $passwordProtect}
-          <div class="ml-5 flex flex-col gap-1">
-            <div class="flex items-center gap-1">
-              <!-- svelte-ignore a11y_autofocus -->
-              <input
-                type={showPassword ? 'text' : 'password'}
-                autocomplete="new-password"
-                placeholder="Password"
-                aria-label="Password for the saved PDF"
-                autofocus
-                class="min-w-0 flex-1 rounded-md border border-neutral-200 bg-transparent px-2 py-1 text-xs
-                  focus:outline-none focus:ring-1 focus:ring-blue-400 dark:border-neutral-700 dark:bg-neutral-900"
-                bind:value={$savePassword}
-              />
-              <button
-                type="button"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                use:tooltip={showPassword ? 'Hide password' : 'Show password'}
-                class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-neutral-500 dark:text-neutral-400
-                  hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                onclick={() => (showPassword = !showPassword)}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-                  <circle cx="12" cy="12" r="3" />
-                  {#if showPassword}
-                    <path stroke-linecap="round" d="M4 4l16 16" />
-                  {/if}
-                </svg>
-              </button>
-            </div>
-            <span class="text-[11px] leading-snug text-neutral-500 dark:text-neutral-400">
-              Saved PDFs will ask for it. It isn't stored, and there is no way to recover it.
-            </span>
-          </div>
-        {/if}
-      </div>
+      <SaveOptions />
     </div>
   {/if}
 

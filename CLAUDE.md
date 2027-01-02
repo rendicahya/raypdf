@@ -126,7 +126,7 @@ Right sidebar (ToolPanel): the active tool's options (`stores/toolPanel.ts`). Fo
 
 The bottom toolbar is positioned by EditorView, centred on the area right of the page sidebar including the panel, so it doesn't move when the panel opens (it only slides left if it would otherwise overlap the panel). When one row doesn't fit, FloatingControls (`layout`, from the `maxWidth` EditorView gives it) puts the tools in a row of their own under the page controls, or two, so none is hidden; on a phone the page controls go without previous / next and zoom in / out (`compact`). A new tool button needs nothing for this: the buttons are counted.
 
-Save / Print (ExportButton) sit at the right end of the top Toolbar; the chevron menu holds the other save options and the export toggles. Ctrl+S and Ctrl+P (ExportButton) save and print the edited PDF, like the Save and Print buttons; Ctrl+wheel (PDFPages, zooming around the pointer) and Ctrl+= / − / 0 (EditorView) zoom the document instead of the browser.
+Save / Print (ExportButton) sit at the right end of the top Toolbar; the chevron menu holds the other save options and, folded into one "Options" row that names those turned on (SaveOptions), the export toggles. Ctrl+S and Ctrl+P (ExportButton) save and print the edited PDF, like the Save and Print buttons; Ctrl+wheel (PDFPages, zooming around the pointer) and Ctrl+= / − / 0 (EditorView) zoom the document instead of the browser.
 
 Small screens (`stores/layout.ts`): on `narrowScreen` (under 900px wide) the page sidebar is a drawer over the pages, closed at first and by `closePageDrawer` once something in it is picked; on `sheetPanel` (narrow and upright) ToolPanel is a sheet under the page column, with the toolbar above it; on `phoneScreen` (`max-sm`) the tabs have a row of their own, and there or on `shortScreen` the toolbar hides while a panel is open (`barHidden`, which leaves its messages). PDFPages' `fitToView` shows a page wider than the view fitted to it when its document opens, and again when a narrow screen turns, but never changes a zoom the user picked; so sizes of new items must follow the zoom (`textUnit`, `signatureSize` in `editorGeometry.ts`; Add Text's panel shows sizes for 100%). Touch: a tool that acts on a click waits for the tap to end (`onCanvasTap` in PDFViewer), since a finger coming down may be scrolling; one that draws by dragging needs `touch-none` on the page; anything shown on hover needs the `touch:` variant (`tailwind.config.js`), and tooltips don't show. PDFViewer draws its canvas `sharp` (`renderPageToCanvas`: screen resolution, up to 2x, sized in CSS), so a canvas's `width` isn't the page's size on screen.
 
@@ -247,7 +247,7 @@ components/
 - DocumentTabs, DocumentThumbnail, Toolbar
 - FloatingControls (the bottom toolbar)
 - ToolPanel, SignaturePanel, toolOptions/ (PanelHeader, RedactOptions, TextOptions, CommentOptions, SelectOptions, ObjectSelectOptions, ScreenshotOptions, PageTextOptions, PageNumberOptions, HeaderFooterOptions, PageWatermarkOptions, ShapeOptions, CropOptions, ImageOptions)
-- ExportButton, MergeOrderDialog, MarkdownExport
+- ExportButton, SaveOptions, MergeOrderDialog, MarkdownExport
 - VerifyResults (the Verify choice on the front page; checks every added PDF in place)
 - SignatureWatermark (the visible watermark previewed over a signature)
 - ThemeToggle, FullscreenToggle, UpdateToast, DownloadToast (every download goes through `downloadBlob` in `lib/utils/download.ts`, which shows it)
